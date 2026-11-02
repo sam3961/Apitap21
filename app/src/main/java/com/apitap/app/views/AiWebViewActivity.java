@@ -7,16 +7,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
-import android.view.MotionEvent;
-import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.WindowManager;
-import android.webkit.ConsoleMessage;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -25,16 +19,12 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.ImageButton;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.apitap.app.R;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
 
 public class AiWebViewActivity extends Activity {
 
@@ -42,14 +32,25 @@ public class AiWebViewActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 1002;
 
     private WebView webView;
-    private LinearLayout aiPanel;
+    private android.view.View loading;
+    private android.widget.TextView loadingText;
+    private android.widget.ProgressBar loadingProgress;
+    private final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private PermissionRequest pendingMediaPermission;
+    private GeolocationPermissions.Callback pendingLocationCallback;
+    private String pendingLocationOrigin;
+    private static final int REQUEST_LOCATION_PERMISSION = 1003;
+    private boolean loadFailed;
+    private int widgetChecks;
+    private final Runnable loadTimeout = () -> showLoadError();
+
 
     private ValueCallback<Uri[]> filePathCallback;
 
-    private final String AI_URL =
+    private static final String AI_URL =
             "https://ai.atapai.com/embed";
 
-    private boolean isExpanded = false;
+    private final java.util.List<WebView> printViews = new java.util.ArrayList<>();
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -74,90 +75,12 @@ public class AiWebViewActivity extends Activity {
         setContentView(R.layout.activity_ai_webview);
 
         webView = findViewById(R.id.aiWebView);
-        aiPanel = findViewById(R.id.aiPanel);
-
-        ImageButton btnCloseAi =
-                findViewById(R.id.btnCloseAi);
-
-/*        ImageView btnExpandAi =
-                findViewById(R.id.btnExpandAi);*/
-
-
-        BottomSheetBehavior<LinearLayout> bottomSheet =
-                BottomSheetBehavior.from(aiPanel);
-
-        bottomSheet.setFitToContents(false);
-
-        bottomSheet.setHalfExpandedRatio(0.55f);
-
-        bottomSheet.setExpandedOffset(0);
-
-        bottomSheet.setHideable(false);
-
-        bottomSheet.setState(
-                BottomSheetBehavior.STATE_HALF_EXPANDED
-        );
-
-        btnCloseAi.setOnClickListener(v -> finish());
-
-/*        btnExpandAi.setOnClickListener(v -> {
-
-            if (isExpanded) {
-                collapseAi();
-                btnExpandAi.setImageResource(R.drawable.ic_collapse);
-            } else {
-                expandAi();
-                btnExpandAi.setImageResource(R.drawable.ic_minimize);
-            }
-        });*/
-
+        loading = findViewById(R.id.aiLoading);
+        loadingText = findViewById(R.id.aiLoadingText);
+        loadingProgress = findViewById(R.id.aiLoadingProgress);
         setupWebView();
-        setupInitialPanel();
-
-        requestRequiredPermissions();
-    }
-
-    private void setupInitialPanel() {
-
-        aiPanel.post(() -> {
-
-            int screenHeight =
-                    aiPanel.getRootView().getHeight();
-
-            int halfHeight =
-                    (int) (screenHeight * 0.55f);
-
-            aiPanel.getLayoutParams().height =
-                    halfHeight;
-
-            aiPanel.requestLayout();
-        });
-    }
-
-    private void expandAi() {
-
-        isExpanded = true;
-
-        aiPanel.getLayoutParams().height =
-                LinearLayout.LayoutParams.MATCH_PARENT;
-
-        aiPanel.requestLayout();
-    }
-
-    private void collapseAi() {
-
-        isExpanded = false;
-
-        aiPanel.post(() -> {
-
-            int screenHeight =
-                    aiPanel.getRootView().getHeight();
-
-            aiPanel.getLayoutParams().height =
-                    (int) (screenHeight * 0.55f);
-
-            aiPanel.requestLayout();
-        });
+        uiHandler.postDelayed(loadTimeout, 20000);
+        loadChat();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -170,33 +93,58 @@ public class AiWebViewActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
 
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         settings.setMediaPlaybackRequiresUserGesture(false);
 
-        WebView.setWebContentsDebuggingEnabled(true);
+        WebView.setWebContentsDebuggingEnabled(com.apitap.app.BuildConfig.DEBUG);
 
-        webView.setBackgroundColor(Color.WHITE);
+        webView.setBackgroundColor(Color.TRANSPARENT);
+        webView.addJavascriptInterface(new AtapNative(), "AtapNative");
 
         webView.setWebViewClient(
                 new WebViewClient() {
+
+                    @Override
+                    public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                        // Also guard navigations (such as POST) that can skip URL overriding.
+                        if (!isAtapUrl(Uri.parse(url))) {
+                            view.stopLoading();
+                            view.removeJavascriptInterface("AtapNative");
+                            finish();
+                        }
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        if (!loadFailed && isAtapUrl(Uri.parse(url))) checkWidgetReady();
+                    }
+
+                    @Override
+                    public void onReceivedError(WebView view, WebResourceRequest request,
+                                                android.webkit.WebResourceError error) {
+                        if (request.isForMainFrame()) showLoadError();
+                    }
+
+                    @Override
+                    public void onReceivedHttpError(WebView view, WebResourceRequest request,
+                                                    android.webkit.WebResourceResponse response) {
+                        if (request.isForMainFrame()) showLoadError();
+                    }
 
                     @Override
                     public boolean shouldOverrideUrlLoading(
                             WebView view,
                             WebResourceRequest request) {
 
-                        Uri uri = request.getUrl();
+                        return !isAtapUrl(request.getUrl());
+                    }
 
-                        if ("https".equals(uri.getScheme())
-                                && "ai.atapai.com"
-                                .equals(uri.getHost())) {
-
-                            return false;
-                        }
-
-                        return true;
+                    @Override
+                    public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                        return !isAtapUrl(Uri.parse(url));
                     }
                 }
         );
@@ -205,77 +153,58 @@ public class AiWebViewActivity extends Activity {
                 new WebChromeClient() {
 
                     @Override
-                    public boolean onConsoleMessage(
-                            ConsoleMessage consoleMessage) {
-
-                        Log.d(
-                                "AI_WEBVIEW_CONSOLE",
-                                consoleMessage.message()
-                                        + " -- line "
-                                        + consoleMessage.lineNumber()
-                                        + " -- "
-                                        + consoleMessage.sourceId()
-                        );
-
-                        return true;
-                    }
-
-                    @Override
                     public void onPermissionRequest(
                             final PermissionRequest request) {
 
-                        Log.d(
-                                "AI_WEBVIEW",
-                                "onPermissionRequest called"
-                        );
-
-                        for (String resource :
-                                request.getResources()) {
-
-                            Log.d(
-                                    "AI_WEBVIEW",
-                                    "Requested resource: "
-                                            + resource
-                            );
-                        }
-
                         runOnUiThread(() -> {
-
-                            String[] resources =
-                                    request.getResources();
-
-                            if (ContextCompat.checkSelfPermission(
-                                    AiWebViewActivity.this,
-                                    Manifest.permission.RECORD_AUDIO
-                            ) != PackageManager.PERMISSION_GRANTED) {
-
+                            if (!isAtapUrl(request.getOrigin()) || pendingMediaPermission != null) {
                                 request.deny();
                                 return;
                             }
-
-                            if (ContextCompat.checkSelfPermission(
-                                    AiWebViewActivity.this,
-                                    Manifest.permission.CAMERA
-                            ) != PackageManager.PERMISSION_GRANTED) {
-
-                                request.deny();
-                                return;
+                            java.util.List<String> missing = new java.util.ArrayList<>();
+                            for (String resource : request.getResources()) {
+                                String permission = mediaPermission(resource);
+                                if (permission != null && ContextCompat.checkSelfPermission(
+                                        AiWebViewActivity.this, permission) != PackageManager.PERMISSION_GRANTED) {
+                                    missing.add(permission);
+                                }
                             }
-
-                            request.grant(resources);
+                            if (missing.isEmpty()) {
+                                grantMediaPermissions(request);
+                            } else {
+                                pendingMediaPermission = request;
+                                ActivityCompat.requestPermissions(AiWebViewActivity.this,
+                                        missing.toArray(new String[0]), REQUEST_AI_PERMISSIONS);
+                            }
                         });
                     }
 
                     @Override
-                    public void onGeolocationPermissionsShowPrompt(
-                            String origin,
-                            GeolocationPermissions.Callback callback) {
+                    public void onPermissionRequestCanceled(PermissionRequest request) {
+                        if (pendingMediaPermission == request) pendingMediaPermission = null;
+                    }
 
-                        callback.invoke(
-                                origin,
-                                true,
-                                false
-                        );
+                    @Override
+                    public void onGeolocationPermissionsShowPrompt(String origin,
+                            GeolocationPermissions.Callback callback) {
+                        if (!isAtapUrl(Uri.parse(origin)) || pendingLocationCallback != null) {
+                            callback.invoke(origin, false, false);
+                        } else if (hasLocationPermission()) {
+                            callback.invoke(origin, true, false);
+                        } else {
+                            pendingLocationCallback = callback;
+                            pendingLocationOrigin = origin;
+                            ActivityCompat.requestPermissions(AiWebViewActivity.this,
+                                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION},
+                                    REQUEST_LOCATION_PERMISSION);
+                        }
+                    }
+
+                    @Override
+                    public void onGeolocationPermissionsHidePrompt() {
+                        pendingLocationCallback = null;
+                        pendingLocationOrigin = null;
                     }
 
                     @Override
@@ -284,6 +213,7 @@ public class AiWebViewActivity extends Activity {
                             ValueCallback<Uri[]> callback,
                             FileChooserParams params) {
 
+                        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                         filePathCallback = callback;
 
                         Intent intent =
@@ -308,51 +238,66 @@ public class AiWebViewActivity extends Activity {
         );
     }
 
-    private void requestRequiredPermissions() {
+    private String mediaPermission(String resource) {
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return Manifest.permission.RECORD_AUDIO;
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return Manifest.permission.CAMERA;
+        return null;
+    }
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-
-            webView.loadUrl(AI_URL);
-            return;
+    private void grantMediaPermissions(PermissionRequest request) {
+        java.util.List<String> granted = new java.util.ArrayList<>();
+        for (String resource : request.getResources()) {
+            String permission = mediaPermission(resource);
+            if (permission != null && ContextCompat.checkSelfPermission(this, permission)
+                    == PackageManager.PERMISSION_GRANTED) granted.add(resource);
         }
+        if (granted.isEmpty()) request.deny();
+        else request.grant(granted.toArray(new String[0]));
+    }
 
-        String[] permissions = {
+    private boolean hasLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
 
-                Manifest.permission.CAMERA,
-
-                Manifest.permission.RECORD_AUDIO,
-
-                Manifest.permission.ACCESS_FINE_LOCATION,
-
-                Manifest.permission.ACCESS_COARSE_LOCATION
-        };
-
-        boolean needsPermission = false;
-
-        for (String permission : permissions) {
-
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    permission
-            ) != PackageManager.PERMISSION_GRANTED) {
-
-                needsPermission = true;
-                break;
+    private void checkWidgetReady() {
+        if (isFinishing() || isDestroyed() || loadFailed) return;
+        // A small presentation override for the hosted widget, not a bundled widget copy.
+        // The verified widget uses an open shadow root; ordinary page CSS cannot reach it.
+        webView.evaluateJavascript("(function(){"
+                + "var host=document.getElementById('atap-widget-host');"
+                + "var root=host&&host.shadowRoot;if(!root)return false;"
+                + "var input=root.getElementById('atap-widget-input');"
+                + "var send=root.getElementById('atap-widget-send');"
+                + "if(!input||!send)return false;"
+                + "if(!root.getElementById('atap-android-spacing')){"
+                + "var style=document.createElement('style');style.id='atap-android-spacing';"
+                + "style.textContent='#atap-widget-inputrow{column-gap:0!important;padding-inline:12px!important;}'"
+                + "+'#atap-widget-input{min-width:0!important;flex:1 1 0%!important;}'"
+                + "+'#atap-widget-send{margin-inline-start:12px!important;flex-shrink:0!important;}';"
+                + "root.appendChild(style);}"
+                + "return input.getBoundingClientRect().width>0;})()", result -> {
+            if (isFinishing() || isDestroyed() || loadFailed) return;
+            if ("true".equals(result)) {
+                loading.setVisibility(android.view.View.GONE);
+                uiHandler.removeCallbacks(loadTimeout);
+            } else if (++widgetChecks < 150) {
+                uiHandler.postDelayed(this::checkWidgetReady, 100);
             }
-        }
+        });
+    }
 
-        if (needsPermission) {
-
-            ActivityCompat.requestPermissions(
-                    this,
-                    permissions,
-                    REQUEST_AI_PERMISSIONS
-            );
-
-        } else {
-
-            webView.loadUrl(AI_URL);
-        }
+    private void showLoadError() {
+        if (isFinishing() || isDestroyed()) return;
+        loadFailed = true;
+        uiHandler.removeCallbacks(loadTimeout);
+        webView.stopLoading();
+        webView.setVisibility(android.view.View.INVISIBLE);
+        loading.setVisibility(android.view.View.VISIBLE);
+        loadingProgress.setVisibility(android.view.View.GONE);
+        loadingText.setText(R.string.ai_chat_load_error);
     }
 
     @Override
@@ -402,11 +347,102 @@ public class AiWebViewActivity extends Activity {
                 grantResults
         );
 
-        if (requestCode ==
-                REQUEST_AI_PERMISSIONS) {
-
-            webView.loadUrl(AI_URL);
+        if (requestCode == REQUEST_AI_PERMISSIONS && pendingMediaPermission != null) {
+            grantMediaPermissions(pendingMediaPermission);
+            pendingMediaPermission = null;
+        } else if (requestCode == REQUEST_LOCATION_PERMISSION && pendingLocationCallback != null) {
+            pendingLocationCallback.invoke(pendingLocationOrigin, hasLocationPermission(), false);
+            pendingLocationCallback = null;
+            pendingLocationOrigin = null;
         }
+    }
+
+    private void loadChat() {
+        com.apitap.app.model.chat.AiChatStorage.whenReady(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                // Guest URL until the backend's single-use aTap token contract is supplied.
+                // Do not substitute the app's login token or restore a consumed URL.
+                webView.loadUrl(AI_URL);
+            }
+        });
+    }
+
+    private static boolean isAtapUrl(Uri uri) {
+        return "https".equalsIgnoreCase(uri.getScheme())
+                && "ai.atapai.com".equalsIgnoreCase(uri.getHost())
+                && (uri.getPort() == -1 || uri.getPort() == 443)
+                && uri.getUserInfo() == null;
+    }
+
+    // This interface is installed only on the navigation-restricted aTap WebView.
+    public final class AtapNative {
+        @android.webkit.JavascriptInterface
+        public void close(String json) {
+            runOnUiThread(() -> finish());
+        }
+
+        @android.webkit.JavascriptInterface
+        public void openUrl(String json) {
+            try {
+                Uri uri = Uri.parse(new org.json.JSONObject(json).optString("url", ""));
+                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
+                        || uri.getUserInfo() != null) return;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (android.content.ActivityNotFoundException ignored) {
+                        // No external app is installed to handle this link.
+                    }
+                });
+            } catch (org.json.JSONException | IllegalArgumentException ignored) {
+                // Ignore malformed bridge payloads.
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void print(String json) {
+            try {
+                org.json.JSONObject payload = new org.json.JSONObject(json);
+                String title = payload.optString("title", "Steps");
+                String html = payload.optString("html", "");
+                if (html.isEmpty()) return;
+                runOnUiThread(() -> printHtml(title, html));
+            } catch (org.json.JSONException ignored) {
+                // Ignore malformed bridge payloads.
+            }
+        }
+    }
+
+    private void printHtml(String title, String html) {
+        if (isFinishing() || isDestroyed()) return;
+        WebView printView = new WebView(this);
+        // No scripts, local files, or native bridge in the supplied print document.
+        printView.getSettings().setJavaScriptEnabled(false);
+        printView.getSettings().setAllowFileAccess(false);
+        printView.getSettings().setAllowContentAccess(false);
+        printViews.add(printView);
+        printView.setWebViewClient(new WebViewClient() {
+            private boolean printed;
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (printed || isFinishing() || isDestroyed()) return;
+                printed = true;
+                android.print.PrintManager manager =
+                        (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+                if (manager != null) {
+                    manager.print(title, view.createPrintDocumentAdapter(title),
+                            new android.print.PrintAttributes.Builder().build());
+                }
+            }
+        });
+        printView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
     @Override
@@ -417,13 +453,23 @@ public class AiWebViewActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        uiHandler.removeCallbacksAndMessages(null);
+        if (pendingMediaPermission != null) pendingMediaPermission.deny();
+        if (pendingLocationCallback != null) {
+            pendingLocationCallback.invoke(pendingLocationOrigin, false, false);
+        }
 
         if (webView != null) {
 
             webView.stopLoading();
+            webView.removeJavascriptInterface("AtapNative");
+            ((ViewGroup) webView.getParent()).removeView(webView);
             webView.destroy();
         }
 
+        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+        for (WebView printView : printViews) printView.destroy();
+        printViews.clear();
         super.onDestroy();
     }
 }

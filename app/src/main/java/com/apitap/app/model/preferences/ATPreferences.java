@@ -3,6 +3,9 @@ package com.apitap.app.model.preferences;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.apitap.app.model.Constants;
+import com.apitap.app.model.chat.AiChatStorage;
+
 /**
  * Created by ashok-kumar on 9/1/16.
  */
@@ -17,6 +20,10 @@ public class ATPreferences {
     }
 
     public static void putString(Context context,String key,String value){
+        if (Constants.KEY_USERID.equals(key)
+                && !java.util.Objects.equals(readString(context, key), value)) {
+            AiChatStorage.clearForAccountChange();
+        }
         getPreference(context).edit().putString(key,value).apply();
     }
     public static void putInt(Context context,String key,Integer value){
@@ -37,9 +44,11 @@ public class ATPreferences {
         return getPreference(context).getBoolean(key,false);
     }
     public static void clearPref(Context context,String key){
+        if (Constants.KEY_USERID.equals(key)) AiChatStorage.clearForAccountChange();
         getPreference(context).edit().remove(key).apply();
     }
     public static void clearAllPref(Context context){
+        AiChatStorage.clearForAccountChange();
         getPreference(context).edit().clear().commit();
     }
 }

@@ -294,4 +294,6 @@
     <string name="default_notification_channel_id">default_channel_id</string>
     <string name="default_notification_channel_name">General Notifications</string>
 
+    <string name="ai_chat_loading">Opening chat…</string>
+    <string name="ai_chat_load_error">Chat could not load. Please go back and try again.</string>
 </resources>

@@ -1,47 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/aiRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
     android:background="@android:color/transparent">
 
-    <LinearLayout
-        android:id="@+id/aiPanel"
+    <WebView
+        android:id="@+id/aiWebView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="bottom"
+        android:background="@android:color/transparent" />
+    <LinearLayout
+        android:id="@+id/aiLoading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:minWidth="190dp"
+        android:gravity="center"
         android:orientation="vertical"
-        android:background="@android:color/white">
+        android:background="@drawable/bg_ai_loading"
+        android:elevation="16dp"
+        android:accessibilityLiveRegion="polite">
 
-        <!-- drag handle -->
-
-        <View
+        <ProgressBar
+            android:id="@+id/aiLoadingProgress"
             android:layout_width="40dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"
-            android:background="@drawable/divider_grey" />
+            android:layout_height="40dp"
+            android:indeterminateTint="@color/colorGreenLogo" />
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="48dp">
-
-            <ImageButton
-                android:id="@+id/btnCloseAi"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="end"
-                android:background="@android:color/transparent"
-                android:src="@drawable/ic_close" />
-
-        </FrameLayout>
-
-        <WebView
-            android:id="@+id/aiWebView"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
+        <TextView
+            android:id="@+id/aiLoadingText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:text="@string/ai_chat_loading"
+            android:textColor="@android:color/black"
+            android:textSize="16sp"
+            android:textStyle="bold" />
     </LinearLayout>
-
 </FrameLayout>
