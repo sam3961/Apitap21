@@ -1432,7 +1432,7 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
                     tag.equals(Constants.TAG_ADS)) {
                 //relativeLayoutSearchBarStoreFront.setVisibility(View.VISIBLE);
                 linearLayoutHeaderStoreFront.setVisibility(View.VISIBLE);
-                //  linearLayoutCheckin.setVisibility(View.VISIBLE); //uncomment later
+                linearLayoutCheckin.setVisibility(View.VISIBLE);
                 //  linearLayoutStoreReservation.setVisibility(View.VISIBLE); //uncomment later
                 linearLayoutHeaderCategory.setVisibility(View.VISIBLE);
                 linearLayoutStoreFavourite.setVisibility(View.GONE);
@@ -1877,9 +1877,9 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
 
             case R.id.buttonListenLive:
                 Bundle bundle9 = new Bundle();
-                bundle9.putString(Constants.HEADER_TITLE, "You're Now Listening");
-                displayView(new FragmentCheckIn(),
-                        Constants.TAG_CHECK_IN_TV, bundle9);
+                bundle9.putString(Constants.HEADER_TITLE, "Listen Live");
+                displayView(new com.apitap.app.views.fragments.checkinTv.FragmentListenLive(),
+                        "ListenLive", bundle9);
                 break;
 
             case R.id.linearLayoutBusiness:

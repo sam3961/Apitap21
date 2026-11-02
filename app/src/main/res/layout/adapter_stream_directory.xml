@@ -53,6 +53,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/rubik_regular"
+                    android:id="@+id/textViewChannelDescription"
                     android:text="Sports"
                     android:layout_marginTop="@dimen/_2sdp"
                     android:includeFontPadding="false"
@@ -62,12 +63,15 @@
             </LinearLayout>
 
             <ImageView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="@dimen/_24sdp"
+                android:layout_height="@dimen/_24sdp"
                 android:layout_alignParentEnd="true"
                 android:id="@+id/imageViewNext"
                 android:layout_centerVertical="true"
-                app:srcCompat="@drawable/ic_baseline_navigate_next_24"/>
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Play"
+                app:tint="@color/colorBlack"
+                app:srcCompat="@drawable/ic_baseline_play_arrow_24"/>
 
         </RelativeLayout>
 
