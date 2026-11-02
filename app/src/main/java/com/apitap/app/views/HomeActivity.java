@@ -983,7 +983,7 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
             if (fragment instanceof FragmentStoreFront) {
                 ATPreferences.putString(context, Constants.MERCHANT_ID, "");
                 ATPreferences.putBoolean(context, Constants.HEADER_STORE, false);
-                linearLayoutCheckin.setVisibility(View.GONE);
+                linearLayoutCheckin.setVisibility(View.VISIBLE);
                 linearLayoutStoreReservation.setVisibility(View.GONE);
                 linearLayoutHeaderStoreFront.setVisibility(View.GONE);
                 linearLayoutHeaderCategory.setVisibility(View.GONE);
@@ -1017,7 +1017,7 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
                 ATPreferences.putString(context, Constants.MERCHANT_ID, "");
                 ATPreferences.putBoolean(context, Constants.HEADER_STORE, false);
                 linearLayoutHeaderStoreFront.setVisibility(View.GONE);
-                linearLayoutCheckin.setVisibility(View.GONE);
+                linearLayoutCheckin.setVisibility(View.VISIBLE);
                 linearLayoutStoreReservation.setVisibility(View.GONE);
                 linearLayoutHeaderCategory.setVisibility(View.GONE);
                 linearLayoutStoreFavourite.setVisibility(View.GONE);

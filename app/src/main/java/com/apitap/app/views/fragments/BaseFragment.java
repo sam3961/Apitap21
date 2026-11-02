@@ -31,7 +31,7 @@ public class BaseFragment extends Fragment implements AdapterBusinessSelect.Busi
     private AdapterBusinessSelect.BusinessClick businessClick;
     protected int businessSelectedPosition;
     protected String storeName="";
-    protected Boolean isBroadcasting=false;
+    protected Boolean isBroadcasting=true;
     protected String storeImageUrl="";
     protected boolean isFavouriteStore;
     private static long mLastClickTime = 0;
