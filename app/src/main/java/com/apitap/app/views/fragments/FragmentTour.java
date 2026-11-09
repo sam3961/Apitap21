@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.viewpager.widget.ViewPager;
 import android.view.View;
 import android.widget.ImageView;
@@ -33,13 +36,26 @@ public class FragmentTour extends Activity implements View.OnClickListener {
     RelativeLayout parent_rl;
     ImageView done_img, next_img, back_img;
     ImageView welcome_Skip_btn, welcome_start_btn;
+    LinearLayout tourControls;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.fragment_tour);
+        applySystemBarInsets();
         tabContainer2Visible();
         initViews();
+    }
+
+    private void applySystemBarInsets() {
+        tourControls = findViewById(R.id.tour_controls);
+        ViewCompat.setOnApplyWindowInsetsListener(tourControls, (view, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPadding(view.getPaddingLeft(), view.getPaddingTop(),
+                    view.getPaddingRight(), systemBars.bottom);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(tourControls);
     }
 
     private void initViews() {
