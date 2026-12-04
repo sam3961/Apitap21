@@ -94,13 +94,14 @@ public class FragmentTour extends Activity implements View.OnClickListener {
 
         dotscount = mResources.length-1;
         dots = new ImageView[dotscount];
+        int dotHeight = (int) (20 * getResources().getDisplayMetrics().density + 0.5f);
 
         for (int i = 0; i < dotscount; i++) {
 
             dots[i] = new ImageView(this);
             dots[i].setImageDrawable(ContextCompat.getDrawable(getApplicationContext(), R.drawable.white_circle));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(55, 55);
-            params.setMargins(6, 0, 6, 0);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dotHeight, 1);
+            dots[i].setScaleType(ImageView.ScaleType.FIT_CENTER);
             SliderDots.addView(dots[i], params);
 
         }

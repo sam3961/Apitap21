@@ -411,21 +411,29 @@
                 layout="@layout/view_filter"
                 android:visibility="gone" />
 
-            <!-- AI floating button -->
-            <com.makeramen.roundedimageview.RoundedImageView
-                android:id="@+id/fabAi"
-                android:layout_width="@dimen/_70sdp"
-                android:layout_height="@dimen/_70sdp"
-                android:layout_gravity="bottom|end"
-                android:layout_marginEnd="16dp"
-                android:layout_marginBottom="24dp"
-                android:src="@drawable/ic_chat_ai" />
-
         </FrameLayout>
         <!--
                 </ScrollView>
         -->
     </LinearLayout>
+
+    <!-- Full-window overlay lets the AI button move across every app screen. -->
+    <FrameLayout
+        android:id="@+id/ai_button_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false">
+
+        <com.makeramen.roundedimageview.RoundedImageView
+            android:id="@+id/fabAi"
+            android:layout_width="@dimen/_70sdp"
+            android:layout_height="@dimen/_70sdp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="24dp"
+            android:src="@drawable/ic_chat_ai" />
+    </FrameLayout>
 
     <fragment
         android:id="@+id/fragment_navigation_drawer"

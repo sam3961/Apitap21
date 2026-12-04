@@ -992,9 +992,11 @@ public class FragmentItemsHomeStoreFront extends BaseFragment implements View.On
     }
 
 
-    private void fetchCategoryLvlOne() {
+    public void fetchCategoryLvlOne() {
         if (isFromStoreFront) {
             browseCategoryResponse = ModelManager.getInstance().getMerchantStoresManager().browseCategoryModel;
+            // Process recreation restores this child before its parent's API response.
+            if (browseCategoryResponse == null || browseCategoryResponse.getRESULT() == null) return;
             inflateStoreCategorySpinnerList();
             categorySpinnerListener();
             setCategorySpinnerAdapter();

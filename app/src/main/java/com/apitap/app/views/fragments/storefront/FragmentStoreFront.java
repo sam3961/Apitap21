@@ -183,6 +183,78 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
     }
 
 
+    private boolean hasPromotions;
+    private boolean hasLiveStreams;
+    private int liveRequestGeneration;
+    private com.apitap.app.model.live.LiveStreamRepository liveRepository;
+
+    private void renderStoreActions() {
+        if (getActivity() == null || isHidden() || linearLayoutHeaderCheckin == null) return;
+        getActivity().findViewById(R.id.buttonCheckinHome)
+                .setVisibility(hasPromotions ? View.VISIBLE : View.GONE);
+        getActivity().findViewById(R.id.buttonListenLive)
+                .setVisibility(hasLiveStreams ? View.VISIBLE : View.GONE);
+        linearLayoutHeaderCheckin.setVisibility(hasPromotions || hasLiveStreams ? View.VISIBLE : View.GONE);
+    }
+
+    private void refreshLiveAvailability() {
+        if (isHidden() || !isResumed()) return;
+        if (liveRepository == null) {
+            liveRepository = com.apitap.app.model.live.LiveStreamRepository.production(requireContext());
+        }
+        liveRepository.cancel();
+        final int request = ++liveRequestGeneration;
+        hasLiveStreams = false;
+        renderStoreActions();
+        liveRepository.load(merchantId, new com.apitap.app.model.live.LiveStreamRepository.Callback() {
+            @Override public void success(java.util.List<com.apitap.app.model.live.LiveStream> streams) {
+                if (request != liveRequestGeneration || !isResumed() || isHidden()) return;
+                hasLiveStreams = false;
+                if (streams != null) {
+                    for (com.apitap.app.model.live.LiveStream stream : streams) {
+                        if (stream != null && stream.isValid()) {
+                            hasLiveStreams = true;
+                            break;
+                        }
+                    }
+                }
+                renderStoreActions();
+            }
+            @Override public void error(String message) {
+                if (request != liveRequestGeneration || !isResumed() || isHidden()) return;
+                hasLiveStreams = false;
+                renderStoreActions();
+            }
+        });
+    }
+
+    @Override public void onResume() {
+        super.onResume();
+        if (!isHidden()) {
+            ATPreferences.putString(requireContext(), Constants.MERCHANT_ID, merchantId);
+            ATPreferences.putBoolean(requireContext(), Constants.HEADER_STORE, true);
+            refreshLiveAvailability();
+        }
+    }
+
+    @Override public void onPause() {
+        ++liveRequestGeneration;
+        if (liveRepository != null) liveRepository.cancel();
+        super.onPause();
+    }
+
+    @Override public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (hidden) {
+            ++liveRequestGeneration;
+            if (liveRepository != null) liveRepository.cancel();
+            linearLayoutHeaderCheckin.setVisibility(View.GONE);
+        } else {
+            renderStoreActions();
+            refreshLiveAvailability();
+        }
+    }
+
     private void initViews() {
         tabLayout = getActivity().findViewById(R.id.tabs);
         linearLayoutStoreFavourite = getActivity().findViewById(R.id.view_store_favourite);
@@ -224,7 +296,9 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
 
         linearLayoutStoreFavourite.setVisibility(View.GONE);
         linearLayoutHeaderStoreFront.setVisibility(View.VISIBLE);
-        // linearLayoutHeaderCheckin.setVisibility(View.VISIBLE);
+        hasPromotions = false;
+        hasLiveStreams = false;
+        renderStoreActions();
         // linearLayoutStoreReservation.setVisibility(View.VISIBLE);
         linearLayoutHeaderCategory.setVisibility(View.VISIBLE);
         relativeLayoutSearchBarStoreFront.setVisibility(View.VISIBLE);
@@ -274,12 +348,17 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
 
     @Override
     public void onDestroyView() {
+        ++liveRequestGeneration;
+        if (liveRepository != null) liveRepository.cancel();
+        liveRepository = null;
         super.onDestroyView();
         if (timer != null) {
             timer.cancel();
         }
         releaseExoPlayer();
 
+        getActivity().findViewById(R.id.buttonCheckinHome).setVisibility(View.GONE);
+        getActivity().findViewById(R.id.buttonListenLive).setVisibility(View.GONE);
         linearLayoutHeaderCheckin.setVisibility(View.GONE);
         linearLayoutStoreReservation.setVisibility(View.GONE);
 
@@ -330,6 +409,10 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
 
             case Constants.STORE_FRONT_SPECIALS:
                 storeFrontSpecialsResponse = ModelManager.getInstance().getMerchantStoresManager().storeSpecialsModel;
+                hasPromotions = event.hasData() && storeFrontSpecialsResponse != null
+                        && storeFrontSpecialsResponse.getRESULT() != null
+                        && !storeFrontSpecialsResponse.getRESULT().isEmpty();
+                renderStoreActions();
                 if (!event.hasData()) {
                     cardViewNoSpecialsContainer.setVisibility(View.GONE);
                     cardViewSpecialsContainer.setVisibility(View.GONE);
@@ -362,8 +445,6 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
                 textViewStoreNameDetails.setText(Utils.hexToASCII(storeDetailsResponse.getRESULT().get(0).getJsonMember11470()));
 
                 storeName = Utils.hexToASCII(storeDetailsResponse.getRESULT().get(0).getJsonMember11470());
-//                isBroadcasting = Boolean.valueOf(storeDetailsResponse.getRESULT().get(0).getIsBroadcasting());
-                isBroadcasting = true;
                 storeImageUrl = storeDetailsResponse.getRESULT().get(0).getJsonMember121170();
                 int storeId = storeDetailsResponse.getRESULT().get(0).getStoreId();
                 ATPreferences.putString(getActivity(), Constants.HEADER_IMG, storeImageUrl);
@@ -371,11 +452,7 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
                 ATPreferences.putInt(getActivity(), Constants.STORE_ID, storeId);
                 ATPreferences.putString(getActivity(), Constants.STORE_RATE, storeDetailsResponse.getRESULT().get(0).getJsonMember12219());
 
-                //commented by sumit later broadcast on
-                if (isBroadcasting)
-                    linearLayoutHeaderCheckin.setVisibility(View.VISIBLE);
-                else
-                    linearLayoutHeaderCheckin.setVisibility(View.GONE);
+                renderStoreActions();
                 Picasso.get().load(ATPreferences.readString(getActivity(), Constants.KEY_IMAGE_URL) +
                                 storeImageUrl)
                         .placeholder(R.drawable.loading).into(imageViewStoreHeader);
@@ -415,7 +492,12 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
                 spinnerListener();
                 // if (!ATPreferences.readString(getActivity(), Constants.MERCHANT_CATEGORY).isEmpty())
 //                    ATPreferences.putString(getActivity(), Constants.MERCHANT_CATEGORY, arrayListCategories.get(1));
-                displayViewStore(new FragmentItemsHomeStoreFront(), Constants.TAG_ITEMS, bundle);
+                Fragment items = getChildFragmentManager().findFragmentById(R.id.container_for_store);
+                if (items == null) {
+                    displayViewStore(new FragmentItemsHomeStoreFront(), Constants.TAG_ITEMS, bundle);
+                } else if (items instanceof FragmentItemsHomeStoreFront && items.getView() != null) {
+                    ((FragmentItemsHomeStoreFront) items).fetchCategoryLvlOne();
+                }
                 break;
 
             case Constants.REMOVE_MERCHANT_FAVORITES:
@@ -536,8 +618,6 @@ public class FragmentStoreFront extends BaseFragment implements View.OnClickList
             @Override
             public void onPageSelected(int position) {
                 currentAdPage = position;
-                //adapterStorePager.pauseResumePlayer(true);
-                adapterStorePager.seekToStart();
             }
 
             @Override

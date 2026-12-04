@@ -249,7 +249,6 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
     private String selectedRatingId = "";
     private String selectedBrandName = "";
 
-    private boolean storeFrontBackPressed = false;
 
     private RecyclerView recycelerViewParentCategory;
     private RecyclerView rvMerchantCategory;
@@ -265,6 +264,16 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
     @RequiresApi(api = Build.VERSION_CODES.M)
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Restore the merchant before FragmentManager recreates child fragments.
+        if (savedInstanceState != null) {
+            for (String key : STORE_STATE_KEYS) {
+                ATPreferences.putString(this, key, savedInstanceState.getString(key, ""));
+            }
+            ATPreferences.putBoolean(this, Constants.HEADER_STORE,
+                    savedInstanceState.getBoolean(Constants.HEADER_STORE));
+            ATPreferences.putInt(this, Constants.STORE_ID,
+                    savedInstanceState.getInt(Constants.STORE_ID));
+        }
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
 
@@ -292,125 +301,142 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
 
         mToolbar.setNavigationIcon(null);
 
-        if (getIntent() != null) {
-            if (getIntent().hasExtra("Guest")) {
-                Log.d("itsTrue", Constants.GUEST);
-            } else if (getIntent().hasExtra("Drawer")) {
-                isDrawerItemSelected = true;
-                int position = getIntent().getIntExtra("Drawer", 99);
-                drawerItemSelected(position);
-            } else if (getIntent().hasExtra("Tab")) {
-                int tabposition = getIntent().getIntExtra("Tab", 99);
-                isDrawerItemSelected = true;
-                setCurrentTabFragment(tabposition);
+        if (savedInstanceState == null) {
+            if (getIntent() != null) {
+                if (getIntent().hasExtra("Guest")) {
+                    Log.d("itsTrue", Constants.GUEST);
+                } else if (getIntent().hasExtra("Drawer")) {
+                    isDrawerItemSelected = true;
+                    int position = getIntent().getIntExtra("Drawer", 99);
+                    drawerItemSelected(position);
+                } else if (getIntent().hasExtra("Tab")) {
+                    int tabposition = getIntent().getIntExtra("Tab", 99);
+                    isDrawerItemSelected = true;
+                    setCurrentTabFragment(tabposition);
+                }
+
             }
 
-        }
 
-        getSupportFragmentManager().addOnBackStackChangedListener(this);
+            if (!isDrawerItemSelected) {
+                displayView(new FragmentHome(), Constants.TAG_HOMEPAGE, new Bundle());
+            }
+            Uri data = getIntent().getData();
+            if (data != null && data.getPathSegments().size() >= 1) {
+                List<String> params = data.getPathSegments();
+                Bundle bundle = new Bundle();
+                bundle.putString("productId", params.get(1));
+                bundle.putString("productType", params.get(0));
+                bundle.putString("flag", "home");
+                FragmentItemDetails fragment = new FragmentItemDetails();
+                fragment.setArguments(bundle);
+                displayView(fragment, Constants.TAG_DETAILSPAGE, bundle);
+                Handler handler = new Handler();
+                handler.postDelayed(new Runnable() {
+                    public void run() {
+                        tabContainer2Visible();
+                    }
+                }, 3000);
 
-        if (!isDrawerItemSelected) {
-            displayView(new FragmentHome(), Constants.TAG_HOMEPAGE, new Bundle());
-        }
-        Uri data = getIntent().getData();
-        if (data != null && data.getPathSegments().size() >= 1) {
-            List<String> params = data.getPathSegments();
-            Bundle bundle = new Bundle();
-            bundle.putString("productId", params.get(1));
-            bundle.putString("productType", params.get(0));
-            bundle.putString("flag", "home");
-            FragmentItemDetails fragment = new FragmentItemDetails();
-            fragment.setArguments(bundle);
-            displayView(fragment, Constants.TAG_DETAILSPAGE, bundle);
-            Handler handler = new Handler();
-            handler.postDelayed(new Runnable() {
-                public void run() {
-                    tabContainer2Visible();
-                }
-            }, 3000);
-
-        }
-        if (getIntent() != null && getIntent().hasExtra("productId")) {
-            Bundle bundle = new Bundle();
-            bundle.putString("productId", getIntent().getStringExtra("productId"));
-            bundle.putString("productType", "21");
-            bundle.putString("flag", "home");
-            FragmentItemDetails fragment = new FragmentItemDetails();
-            fragment.setArguments(bundle);
-            displayView(fragment, Constants.TAG_DETAILSPAGE, bundle);
-            Handler handler = new Handler();
-            handler.postDelayed(new Runnable() {
-                public void run() {
-                    tabContainer2Visible();
-                }
-            }, 3000);
-
-        }
-
-        if (getIntent() != null && getIntent().hasExtra(Constants.MERCHANT_ID)) {
-            Bundle bundle = new Bundle();
-            bundle.putString(Constants.MERCHANT_ID, getIntent().getExtras().getString(Constants.MERCHANT_ID));
-            ATPreferences.putString(context, Constants.MERCHANT_ID, getIntent().getExtras().getString(Constants.MERCHANT_ID));
-            ATPreferences.putString(context, Constants.MERCHANT_CATEGORY, "");
-            displayView(new FragmentStoreFront(), Constants.TAG_STORESFRONTPAGE, bundle);
-        }
-
-        if (getIntent() != null) {
-
-            Bundle bundle = new Bundle();
-
-            if (getIntent().hasExtra("productId")) {
-
-                bundle.putString("productId",
-                        getIntent().getStringExtra("productId"));
-
-                bundle.putString("productName",
-                        getIntent().getStringExtra("productName"));
-
+            }
+            if (getIntent() != null && getIntent().hasExtra("productId")) {
+                Bundle bundle = new Bundle();
+                bundle.putString("productId", getIntent().getStringExtra("productId"));
                 bundle.putString("productType", "21");
                 bundle.putString("flag", "home");
+                FragmentItemDetails fragment = new FragmentItemDetails();
+                fragment.setArguments(bundle);
+                displayView(fragment, Constants.TAG_DETAILSPAGE, bundle);
+                Handler handler = new Handler();
+                handler.postDelayed(new Runnable() {
+                    public void run() {
+                        tabContainer2Visible();
+                    }
+                }, 3000);
 
-                displayView(
-                        new FragmentItemDetails(),
-                        Constants.TAG_DETAILSPAGE,
-                        bundle
-                );
-
-            } else if (getIntent().hasExtra("adID")) {
-
-                bundle.putString("adID",
-                        getIntent().getStringExtra("adID"));
-
-                // open ad screen
-
-            } else if (getIntent().hasExtra("invoice")) {
-
-                bundle.putString("invoice",
-                        getIntent().getStringExtra("invoice"));
-
-                // open invoice screen
-
-            } else if (getIntent().hasExtra("generalId")) {
-
-                bundle.putString("generalId",
-                        getIntent().getStringExtra("generalId"));
-
-                bundle.putString("merchantId", "");
-                bundle.putString("merchantName",
-                        getIntent().getStringExtra("merchantName"));
-
-                displayView(
-                        new FragmentMessageDetail(),
-                        Constants.MessageDetailPage,
-                        bundle
-                );
             }
-        }
+
+            if (getIntent() != null && getIntent().hasExtra(Constants.MERCHANT_ID)) {
+                Bundle bundle = new Bundle();
+                bundle.putString(Constants.MERCHANT_ID, getIntent().getExtras().getString(Constants.MERCHANT_ID));
+                ATPreferences.putString(context, Constants.MERCHANT_ID, getIntent().getExtras().getString(Constants.MERCHANT_ID));
+                ATPreferences.putString(context, Constants.MERCHANT_CATEGORY, "");
+                displayView(new FragmentStoreFront(), Constants.TAG_STORESFRONTPAGE, bundle);
+            }
+
+            if (getIntent() != null) {
+
+                Bundle bundle = new Bundle();
+
+                if (getIntent().hasExtra("productId")) {
+
+                    bundle.putString("productId",
+                            getIntent().getStringExtra("productId"));
+
+                    bundle.putString("productName",
+                            getIntent().getStringExtra("productName"));
+
+                    bundle.putString("productType", "21");
+                    bundle.putString("flag", "home");
+
+                    displayView(
+                            new FragmentItemDetails(),
+                            Constants.TAG_DETAILSPAGE,
+                            bundle
+                    );
+
+                } else if (getIntent().hasExtra("adID")) {
+
+                    bundle.putString("adID",
+                            getIntent().getStringExtra("adID"));
+
+                    // open ad screen
+
+                } else if (getIntent().hasExtra("invoice")) {
+
+                    bundle.putString("invoice",
+                            getIntent().getStringExtra("invoice"));
+
+                    // open invoice screen
+
+                } else if (getIntent().hasExtra("generalId")) {
+
+                    bundle.putString("generalId",
+                            getIntent().getStringExtra("generalId"));
+
+                    bundle.putString("merchantId", "");
+                    bundle.putString("merchantName",
+                            getIntent().getStringExtra("merchantName"));
+
+                    displayView(
+                            new FragmentMessageDetail(),
+                            Constants.MessageDetailPage,
+                            bundle
+                    );
+                }
+            }
+        } // Existing fragments and back stack are restored by FragmentManager.
+        getSupportFragmentManager().addOnBackStackChangedListener(this);
         addTabListener();
         askNotificationPermission();
 
         ModelManager.getInstance().getMessageManager().getUnreadMessages(this,
                 Operations.makeJsonUnreadMessages(this), Constants.UNREAD_MESSAGES_SUCCESS);
+    }
+
+    private static final String[] STORE_STATE_KEYS = {
+            Constants.MERCHANT_ID, Constants.MERCHANT_CATEGORY, Constants.HEADER_IMG,
+            Constants.STORE_NAME, Constants.STORE_RATE
+    };
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        for (String key : STORE_STATE_KEYS) {
+            state.putString(key, ATPreferences.readString(this, key));
+        }
+        state.putBoolean(Constants.HEADER_STORE, ATPreferences.readBoolean(this, Constants.HEADER_STORE));
+        state.putInt(Constants.STORE_ID, ATPreferences.getInt(this, Constants.STORE_ID, 0));
+        super.onSaveInstanceState(state);
     }
 
     private void findToolbarViews() {
@@ -1235,13 +1261,14 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
         //   FragmentUtil.printActivityFragmentList(fragmentManager);
 
         // Get fragment two if exist.
-        Fragment fragmentTwo = Utils.getFragmentByTagName(manager, Tag);
+        Fragment fragmentTwo = manager.findFragmentById(R.id.container_body);
         if (fragmentTwo != null) {
             Log.d(Utils.TAG_NAME_FRAGMENT, "Fragment Two exist in back stack, will hide it now.");
             // Hide fragment two. Only hide not destroy.
             // When user type back menu in Fragment three,
             // this hidden Fragment will be shown again with input text saved.
             fragmentTransaction.hide(fragmentTwo);
+            fragmentTransaction.setMaxLifecycle(fragmentTwo, androidx.lifecycle.Lifecycle.State.STARTED);
         }
         // Add Fragment with special tag name.
         fragmentTransaction.add(R.id.container_body, fragment, replaceWithTag);
@@ -1275,7 +1302,7 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
         if (bundle != null)
             fragment.setArguments(bundle);
         //  if (fragB == null) {
-        fragmentTransaction.replace(R.id.container_body, fragment);
+        fragmentTransaction.replace(R.id.container_body, fragment, tag);
         if (fragment instanceof FragmentAds || fragment instanceof FragmentSpecial
                 || fragment instanceof FragmentItems || fragment instanceof FragmentFavourite || fragment instanceof FragmentItemsStoreFront) {
             // fragmentTransaction.addToBackStack(null);
@@ -1316,8 +1343,11 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
         FragmentManager fm = getSupportFragmentManager();
         FragmentTransaction ft = fm.beginTransaction();
         Fragment fragmenthide = getSupportFragmentManager().findFragmentByTag(hideTag);
-        if (fragmenthide != null)
-            ft.hide(getSupportFragmentManager().findFragmentByTag(hideTag));
+        if (fragmenthide == null) fragmenthide = fm.findFragmentById(R.id.container_body);
+        if (fragmenthide != null) {
+            ft.hide(fragmenthide);
+            ft.setMaxLifecycle(fragmenthide, androidx.lifecycle.Lifecycle.State.STARTED);
+        }
         ft.add(R.id.container_body, fragment, tag);
         ft.addToBackStack(null);
         ft.setTransition(FragmentTransaction.TRANSIT_FRAGMENT_OPEN);
@@ -1619,7 +1649,6 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
             case R.id.linearLayoutBack:
                 Fragment f = getSupportFragmentManager().findFragmentById(R.id.container_body);
                 if (f instanceof FragmentItemsStoreFront) {
-                    storeFrontBackPressed = true;
                     startActivity(new Intent(context, HomeActivity.class)
                             .putExtra(Constants.MERCHANT_ID, ATPreferences.readString(this, Constants.MERCHANT_ID)));
                     finish();
@@ -2259,13 +2288,6 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (storeFrontBackPressed) {
-            storeFrontBackPressed = false;
-        } else {
-            ATPreferences.putBoolean(getApplicationContext(), Constants.HEADER_STORE, false);
-
-        }
-        // ATPreferences.putString(context, Constants.MERCHANT_ID, "");
         EventBus.getDefault().unregister(this);
 
     }

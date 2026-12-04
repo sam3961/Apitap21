@@ -23,6 +23,7 @@
 
         <Button
             android:id="@+id/buttonCheckinHome"
+            android:visibility="gone"
             style="@style/Base.TextAppearance.AppCompat.Small"
             android:layout_width="@dimen/_130sdp"
             android:layout_height="30dp"
@@ -41,6 +42,7 @@
 
         <Button
             android:id="@+id/buttonListenLive"
+            android:visibility="gone"
             style="@style/Base.TextAppearance.AppCompat.Small"
             android:layout_width="@dimen/_130sdp"
             android:layout_height="30dp"

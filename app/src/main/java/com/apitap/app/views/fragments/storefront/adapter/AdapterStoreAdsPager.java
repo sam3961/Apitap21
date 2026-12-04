@@ -13,7 +13,6 @@ import androidx.viewpager.widget.PagerAdapter;
 
 import com.apitap.app.App;
 import com.apitap.app.R;
-import com.apitap.app.model.CacheManager;
 import com.apitap.app.model.Constants;
 import com.apitap.app.model.customclasses.CustomImageView;
 import com.apitap.app.model.preferences.ATPreferences;
@@ -37,13 +36,7 @@ import com.google.android.exoplayer2.upstream.DataSource;
 import com.google.android.exoplayer2.upstream.DefaultBandwidthMeter;
 import com.google.android.exoplayer2.upstream.DefaultDataSourceFactory;
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSourceFactory;
-import com.google.android.exoplayer2.upstream.FileDataSource;
-import com.google.android.exoplayer2.upstream.cache.CacheDataSink;
-import com.google.android.exoplayer2.upstream.cache.CacheDataSource;
-import com.google.android.exoplayer2.upstream.cache.SimpleCache;
-import com.google.android.exoplayer2.util.EventLogger;
 import com.google.android.exoplayer2.util.Util;
-import com.lsjwzh.widget.materialloadingprogressbar.CircleProgressBar;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,14 +49,10 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
     private final Context context;
     private List<AdsData> adsList;
     private PlayerView playerView;
-    private CircleProgressBar progressBar;
+    private View activePage;
     private AdsItemClick adapterClick;
     private SimpleExoPlayer player;
-    private DefaultTrackSelector trackSelector;
-    private String[] extensions;
-    private EventLogger eventLogger;
     private String videoUrl = "";
-    private static final DefaultBandwidthMeter BANDWIDTH_METER = new DefaultBandwidthMeter();
 
     public AdapterStoreAdsPager(Context context, ArrayList<AdsData> result, AdsItemClick adapterClick) {
 
@@ -87,30 +76,29 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
         final ImageView imageViewSeen = view.findViewById(R.id.seen);
         final TextView textViewStoreName = view.findViewById(R.id.textViewStoreName);
         final TextView textViewAdTitle = view.findViewById(R.id.textViewAdTitle);
-        playerView = view.findViewById(R.id.video_view);
-        progressBar = view.findViewById(R.id.progressBar);
+        PlayerView pagePlayerView = view.findViewById(R.id.video_view);
 
         if (adsList.get(position).getIsSeen().equals("true"))
             imageViewSeen.setImageDrawable(context.getResources().getDrawable(R.drawable.grey_seen));
         else
             imageViewSeen.setImageDrawable(context.getResources().getDrawable(R.drawable.green_seen));
 
-        Glide.with(context).load(ATPreferences.readString(context, Constants.KEY_IMAGE_URL)
-                + adsList.get(position).getImageUrl()).placeholder
-                (R.drawable.loading_no_border).diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imageView);
+        boolean hasVideo = adsList.get(position).getVideoUrl() != null
+                && !adsList.get(position).getVideoUrl().isEmpty();
+        if (!hasVideo) {
+            Glide.with(context).load(ATPreferences.readString(context, Constants.KEY_IMAGE_URL)
+                    + adsList.get(position).getImageUrl()).placeholder
+                    (R.drawable.loading_no_border).diskCacheStrategy(DiskCacheStrategy.AUTOMATIC).into(imageView);
+        }
 
 
         textViewAdTitle.setText(adsList.get(position).getAdName());
         textViewStoreName.setText(adsList.get(position).getStoreName());
 
-        videoUrl = adsList.get(position).getVideoUrl();
-
-        if (!adsList.get(position).getVideoUrl().isEmpty()) {
-            playerView.setVisibility(View.VISIBLE);
-            playerReadyInitialization();
-            initializePlayer(videoUrl);
+        if (hasVideo) {
+            pagePlayerView.setVisibility(View.VISIBLE);
         } else {
-            playerView.setVisibility(View.GONE);
+            pagePlayerView.setVisibility(View.GONE);
         }
 
         view.setOnClickListener(new View.OnClickListener() {
@@ -145,7 +133,24 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
 
     @Override
     public void destroyItem(ViewGroup container, int position, Object object) {
+        if (object == activePage) {
+            releasePlayer();
+            activePage = null;
+        }
         container.removeView((View) object);
+    }
+
+    @Override
+    public void setPrimaryItem(ViewGroup container, int position, Object object) {
+        if (object == activePage) return;
+        releasePlayer();
+        activePage = (View) object;
+        videoUrl = adsList.get(position).getVideoUrl();
+        if (videoUrl != null && !videoUrl.isEmpty()) {
+            playerView = activePage.findViewById(R.id.video_view);
+            playerReadyInitialization();
+            initializePlayer(videoUrl);
+        }
     }
 
     public interface AdsItemClick {
@@ -155,40 +160,12 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
 
     @Override
     public void preparePlayback() {
-        if (!videoUrl.isEmpty())
+        if (player != null && !videoUrl.isEmpty())
             initializePlayer(videoUrl);
     }
 
 
-    class CacheDataSourceFactory implements DataSource.Factory {
-        private final Context context;
-        private final DefaultDataSourceFactory defaultDatasourceFactory;
-        private final long maxFileSize, maxCacheSize;
-
-        CacheDataSourceFactory(Context context, long maxCacheSize, long maxFileSize) {
-            super();
-            this.context = context;
-            this.maxCacheSize = maxCacheSize;
-            this.maxFileSize = maxFileSize;
-            String userAgent = Util.getUserAgent(context, context.getString(R.string.app_name));
-            DefaultBandwidthMeter bandwidthMeter = new DefaultBandwidthMeter();
-            defaultDatasourceFactory = new DefaultDataSourceFactory(this.context,
-                    bandwidthMeter,
-                    new DefaultHttpDataSourceFactory(userAgent, bandwidthMeter));
-        }
-
-        @Override
-        public DataSource createDataSource() {
-            SimpleCache simpleCache = CacheManager.getInstance(context);
-            return new CacheDataSource(simpleCache, defaultDatasourceFactory.createDataSource(),
-                    new FileDataSource(), new CacheDataSink(simpleCache, maxFileSize),
-                    CacheDataSource.FLAG_BLOCK_ON_CACHE | CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR, null);
-        }
-    }
-
     private void playerReadyInitialization() {
-        releasePlayer();
-
         // Create an instance of the AdaptiveTrackSelection.Factory
         AdaptiveTrackSelection.Factory adaptiveTrackSelectionFactory = new AdaptiveTrackSelection.Factory();
 
@@ -196,7 +173,9 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
         TrackSelector trackSelector = new DefaultTrackSelector(context, adaptiveTrackSelectionFactory);
 
 // 2. Create a default LoadControl
-        LoadControl loadControl = new DefaultLoadControl();
+        LoadControl loadControl = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15000, 50000, 1500, 5000)
+                .build();
 
         @DefaultRenderersFactory.ExtensionRendererMode int extensionRendererMode =
                 App.getInstance().useExtensionRenderers()
@@ -217,18 +196,7 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
     public void initializePlayer(String videoUrl) {
 
         final Uri videoUri = Uri.parse(ATPreferences.readString(context, Constants.KEY_VIDEO_URL) + videoUrl);
-        // Create an instance of the AdaptiveTrackSelection.Factory
-        AdaptiveTrackSelection.Factory adaptiveTrackSelectionFactory = new AdaptiveTrackSelection.Factory();
-
-        // Initialize the TrackSelector with the AdaptiveTrackSelection.Factory
-        trackSelector = new DefaultTrackSelector(context, adaptiveTrackSelectionFactory);
-        eventLogger = new EventLogger(trackSelector);
-        extensions = new String[1];
-
-
         MediaSource mediaSources = buildMediaSource(videoUri);
-//                new CacheDataSourceFactory(context, 100 * 1024 * 1024, 5 * 1024 * 1024), new DefaultExtractorsFactory(), null, null);
-
         playerView.setPlaybackPreparer(this);
         playerView.setPlayer(player);
 //        player.addListener(eventLogger);
@@ -239,17 +207,24 @@ public class AdapterStoreAdsPager extends PagerAdapter implements PlaybackPrepar
     }
 
     private MediaSource buildMediaSource(Uri videoUri) {
-        return new ProgressiveMediaSource.Factory(new CacheDataSourceFactory(context, 100 * 1024 * 1024, 5 * 1024 * 1024))
+        String userAgent = Util.getUserAgent(context, context.getString(R.string.app_name));
+        DefaultBandwidthMeter bandwidthMeter = new DefaultBandwidthMeter();
+        DataSource.Factory dataSourceFactory = new DefaultDataSourceFactory(context, bandwidthMeter,
+                new DefaultHttpDataSourceFactory(userAgent, bandwidthMeter));
+        return new ProgressiveMediaSource.Factory(dataSourceFactory)
                 .createMediaSource(MediaItem.fromUri(videoUri));
     }
 
 
     public void releasePlayer() {
         if (player != null) {
+            player.setPlayWhenReady(false);
+            if (playerView != null) playerView.setPlayer(null);
             player.stop();
             player.release();
             player = null;
         }
+        playerView = null;
     }
 
     public void pauseResumePlayer(boolean isPause) {

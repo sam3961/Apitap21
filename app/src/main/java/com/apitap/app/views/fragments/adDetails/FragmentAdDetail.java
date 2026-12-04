@@ -372,7 +372,10 @@ public class FragmentAdDetail extends BaseFragment implements PlaybackPreparer, 
         trackSelector = new DefaultTrackSelector(requireContext(), adaptiveTrackSelectionFactory);
 
 // 2. Create a default LoadControl
-        LoadControl loadControl = new DefaultLoadControl();
+        LoadControl loadControl = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(30000, 60000, 2500, 5000)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build();
 
 
         @DefaultRenderersFactory.ExtensionRendererMode int extensionRendererMode =
@@ -542,10 +545,6 @@ public class FragmentAdDetail extends BaseFragment implements PlaybackPreparer, 
     public void onStop() {
         super.onStop();
         EventBus.getDefault().unregister(this);
-        if (!videoUrl.isEmpty()) {
-            player.setVolume(0f);
-            player.release();
-        }
     }
 
     private void shareImage(Bitmap loadedImage) {
@@ -685,9 +684,9 @@ public class FragmentAdDetail extends BaseFragment implements PlaybackPreparer, 
 
     public void expnadView() {
 
-        if (!videoUrl.isEmpty()) {
+        if (player != null && !videoUrl.isEmpty()) {
             currentvidPosition = Math.max(0, player.getContentPosition());
-            player.release();
+            releasePlayer();
 
         }
         Bundle extras = new Bundle();
@@ -850,8 +849,14 @@ public class FragmentAdDetail extends BaseFragment implements PlaybackPreparer, 
     @Override
     public void onResume() {
         super.onResume();
-        if (isPause && !videoUrl.isEmpty()) {
-            player.setPlayWhenReady(true);
+        if (isPause && videoPlayerView != null && videoPlayerView.getVisibility() == View.VISIBLE
+                && !videoUrl.isEmpty()) {
+            if (player == null) {
+                playerReadyIntialization();
+                initializePlayer();
+            } else {
+                player.setPlayWhenReady(true);
+            }
         }
         getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
@@ -860,7 +865,7 @@ public class FragmentAdDetail extends BaseFragment implements PlaybackPreparer, 
     public void onPause() {
         super.onPause();
         isPause = true;
-        if (!videoUrl.isEmpty())
+        if (player != null)
             player.setPlayWhenReady(false);
     }
 
@@ -1014,7 +1019,7 @@ public class FragmentAdDetail extends BaseFragment implements PlaybackPreparer, 
             SimpleCache simpleCache = CacheManager.getInstance(context);
             return new CacheDataSource(simpleCache, defaultDatasourceFactory.createDataSource(),
                     new FileDataSource(), new CacheDataSink(simpleCache, maxFileSize),
-                    CacheDataSource.FLAG_BLOCK_ON_CACHE | CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR, null);
+                    CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR, null);
         }
     }
 
