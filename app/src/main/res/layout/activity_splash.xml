@@ -7,10 +7,12 @@
     android:background="@color/colorWhite"
     >
     <ImageView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:id="@+id/splashLogo"
+        android:layout_width="@dimen/splash_icon_canvas"
+        android:layout_height="@dimen/splash_icon_canvas"
         android:layout_gravity="center"
 
-        android:src="@drawable/apitap_splash_logo"/>
+        android:scaleType="fitCenter"
+        android:src="@drawable/launch_splash_art"/>
 
 </LinearLayout>

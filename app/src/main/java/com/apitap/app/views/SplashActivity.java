@@ -63,18 +63,22 @@ public class SplashActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_splash);
         com.apitap.app.model.ShoppingHomeConfig.beginLaunch(this);
+        // Refresh in both modes, including before marketplace login or permissions.
+        // beginLaunch keeps the cached choice fixed for this launch.
+        com.apitap.app.model.ShoppingHomeConfig.fetchForNextLaunch(this);
         if (com.apitap.app.model.ShoppingHomeConfig.isShoppingThisLaunch(this)) {
-            com.apitap.app.model.ShoppingHomeConfig.fetchForNextLaunch(this);
             startActivity(new Intent(this, ShoppingHomeActivity.class)
                     .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true));
             finish();
+            // Both activities show the same splash; keep the handoff stationary.
+            overridePendingTransition(0, 0);
             return;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.colorWhite));
         }
-        setContentView(R.layout.activity_splash);
         linearLayoutRoot = findViewById(R.id.rootLayout);
         MyFirebaseMessagingService.badgeCount = 0;
         ModelManager.getInstance().getLoginManager().getLogin(this, Operations.makeJsonDefaultParams(

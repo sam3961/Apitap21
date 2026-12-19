@@ -70,6 +70,7 @@
         tools:replace="android:icon,android:allowBackup">
         <activity
             android:name=".views.SplashActivity"
+            android:theme="@style/Theme.Apitap.Launch"
             android:exported="true"
             android:resizeableActivity="false"
             android:screenOrientation="portrait"
@@ -106,10 +107,11 @@
 
         <activity
             android:name=".views.ShoppingHomeActivity"
+            android:enableOnBackInvokedCallback="true"
             android:exported="false"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/AppTheme" />
+            android:theme="@style/Theme.Apitap.Launch" />
 
         <activity
             android:name=".views.HomeActivity"
@@ -181,6 +183,7 @@
             android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity
             android:name=".views.AiWebViewActivity"
+            android:enableOnBackInvokedCallback="true"
             android:screenOrientation="portrait"
             android:resizeableActivity="false"
             android:exported="false"

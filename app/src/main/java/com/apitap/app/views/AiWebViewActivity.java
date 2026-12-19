@@ -39,6 +39,20 @@ import com.google.android.gms.location.LocationSettingsRequest;
 import com.google.android.gms.location.Priority;
 
 public class AiWebViewActivity extends Activity {
+    // Native code owns system-bar insets. Scope home fixes to the hosted home so
+    // its logo does not inherit the sign-in page's large .logo margins.
+    protected static final String SHOPPING_TOP_INSET_SCRIPT = "(function(){"
+            + "function apply(){if(document.getElementById('atap-native-top-inset'))return;"
+            + "var parent=document.head||document.documentElement;if(!parent)return;"
+            + "var style=document.createElement('style');style.id='atap-native-top-inset';"
+            + "style.textContent='header#top{padding-top:8px!important}'"
+            + "+'body.homepage main{padding-top:8px!important;padding-bottom:8px!important}'"
+            + "+'body.homepage .home{min-height:calc(100vh - 16px)!important}'"
+            + "+'body.homepage .home>.htop{margin:0!important;padding:0!important;flex:0 0 auto}'"
+            + "+'body.homepage .htop .logo{margin:0!important;flex-shrink:0}'"
+            + "+'body.homepage .home>.sp.a{flex:0 0 12px!important;max-height:12px!important}';"
+            + "parent.appendChild(style);}"
+            + "apply();document.addEventListener('DOMContentLoaded',apply,{once:true});})()";
     public static final String EXTRA_SCREEN = "ai_screen";
     public static final String EXTRA_OPEN_URL = "ai_open_url";
     private static final String[] ALLOWED_SCREENS = {"shopping", "shopping_gifts",
@@ -51,6 +65,7 @@ public class AiWebViewActivity extends Activity {
     private static final int REQUEST_CAMERA_FOR_FILE = 1004;
 
     private WebView webView;
+    private android.window.OnBackInvokedCallback webBackCallback;
     private android.view.View loading;
     private android.widget.TextView loadingText;
     private android.widget.ProgressBar loadingProgress;
@@ -110,6 +125,11 @@ public class AiWebViewActivity extends Activity {
         loadingText = findViewById(R.id.aiLoadingText);
         loadingProgress = findViewById(R.id.aiLoadingProgress);
         setupWebView();
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            webBackCallback = this::onBackPressed;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, webBackCallback);
+        }
         if (isShoppingHome()) {
             loading.setVisibility(View.GONE);
             return;
@@ -191,22 +211,16 @@ public class AiWebViewActivity extends Activity {
 
                     @Override
                     public void onPageFinished(WebView view, String url) {
+                        if (isAtapUrl(Uri.parse(url))
+                                && (isShoppingHome() || (screen != null && screen.startsWith("shopping")))) {
+                            // Native insets already place the WebView below the status bar.
+                            view.evaluateJavascript(SHOPPING_TOP_INSET_SCRIPT, null);
+                        }
                         if (isShoppingHome()) {
                             if (isAtapUrl(Uri.parse(url))) onShoppingHomePageFinished();
                             return;
                         }
                         if (!loadFailed && isAtapUrl(Uri.parse(url))) {
-                            if (screen != null && screen.startsWith("shopping")) {
-                                // The WebView is already below the status bar. The hosted shopping
-                                // page also adds safe-area-inset-top to #top, creating a second gap.
-                                view.evaluateJavascript("(function(){"
-                                        + "if(!document.getElementById('atap-native-top-inset')"
-                                        + "&&document.getElementById('top')){"
-                                        + "var s=document.createElement('style');"
-                                        + "s.id='atap-native-top-inset';"
-                                        + "s.textContent='header#top{padding-top:8px!important}';"
-                                        + "document.head.appendChild(s);}})()", null);
-                            }
                             if (screen == null) checkWidgetReady();
                             else {
                                 loading.setVisibility(android.view.View.GONE);
@@ -226,7 +240,9 @@ public class AiWebViewActivity extends Activity {
                     @Override
                     public void onReceivedHttpError(WebView view, WebResourceRequest request,
                                                     android.webkit.WebResourceResponse response) {
-                        if (!isShoppingHome() && request.isForMainFrame()) showLoadError();
+                        if (!request.isForMainFrame()) return;
+                        // The server owns online error pages; native home UI is only for no network.
+                        if (!isShoppingHome()) showLoadError();
                     }
 
                     @Override
@@ -621,7 +637,7 @@ public class AiWebViewActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (isShoppingHome()) {
-                    if (webView.canGoBack()) webView.goBack();
+                    navigateWebBack(false);
                 } else {
                     finish();
                 }
@@ -689,12 +705,19 @@ public class AiWebViewActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (isShoppingHome()) {
-            if (webView.canGoBack()) webView.goBack();
-            else super.onBackPressed();
-        } else {
-            finish();
+        if (isFinishing() || isDestroyed()) return;
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(webView);
+        if (insets != null && insets.isVisible(WindowInsetsCompat.Type.ime())) {
+            WindowCompat.getInsetsController(getWindow(), webView)
+                    .hide(WindowInsetsCompat.Type.ime());
+            return;
         }
+        navigateWebBack(true);
+    }
+
+    protected void navigateWebBack(boolean allowExit) {
+        if (webView.canGoBack()) webView.goBack();
+        else if (allowExit) finish();
     }
 
     @Override
@@ -705,6 +728,11 @@ public class AiWebViewActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU
+                && webBackCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(webBackCallback);
+            webBackCallback = null;
+        }
         WakeWordManager.get(this).setWebMic(false);
         CookieManager.getInstance().flush();
         uiHandler.removeCallbacksAndMessages(null);

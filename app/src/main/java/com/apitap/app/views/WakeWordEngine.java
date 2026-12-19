@@ -24,16 +24,20 @@ final class WakeWordEngine {
     private volatile boolean running;
     private volatile AudioRecord recorder;
     private Thread worker;
+    private long generation;
 
     synchronized void start(WakeModelStore.Files files, Runnable detected) {
         if (running || (worker != null && worker.isAlive()) || files == null) return;
         running = true;
-        worker = new Thread(() -> run(files, detected), "ApitapWakeWord");
+        long session = ++generation;
+        worker = new Thread(() -> run(files, detected, session), "ApitapWakeWord");
         worker.start();
     }
 
     synchronized void stop() {
         running = false;
+        generation++;
+        main.removeCallbacksAndMessages(null);
         AudioRecord audio = recorder;
         if (audio != null) {
             try { audio.stop(); } catch (RuntimeException ignored) { }
@@ -42,7 +46,7 @@ final class WakeWordEngine {
 
     boolean isRunning() { return running; }
 
-    private void run(WakeModelStore.Files files, Runnable detected) {
+    private void run(WakeModelStore.Files files, Runnable detected, long session) {
         boolean heard = false;
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
@@ -85,6 +89,7 @@ final class WakeWordEngine {
                 int writePosition = 0;
                 long samples = 0;
                 int newMels = 0;
+                int realMelFrames = 0;
                 int predictions = 0;
                 int consecutiveHighScores = 0;
                 short[] frame = new short[FRAME_SAMPLES];
@@ -112,15 +117,18 @@ final class WakeWordEngine {
                         melFrames.addLast(next);
                         if (melFrames.size() > melWindow) melFrames.removeFirst();
                         newMels++;
+                        realMelFrames = Math.min(melWindow, realMelFrames + 1);
                     }
-                    if (newMels < 8) continue;
+                    // Do not produce embeddings from the artificial startup padding.
+                    if (realMelFrames < melWindow || newMels < 8) continue;
                     newMels %= 8;
                     float[] embedding = runVector(env, embed,
                             flatten(melFrames, melWindow, melBins),
                             new long[]{1, melWindow, melBins, 1}, featureSize);
                     features.addLast(embedding);
                     if (features.size() > featureWindow) features.removeFirst();
-                    if (++predictions <= 5) continue;
+                    // Every feature must come from captured audio before scoring a phrase.
+                    if (++predictions < featureWindow) continue;
                     float[] score = runVector(env, word,
                             flatten(features, featureWindow, featureSize),
                             new long[]{1, featureWindow, featureSize}, 1);
@@ -144,7 +152,12 @@ final class WakeWordEngine {
                 try { audio.stop(); } catch (RuntimeException ignored) { }
                 audio.release();
             }
-            if (heard) main.post(detected);
+            if (heard) main.post(() -> {
+                synchronized (WakeWordEngine.this) {
+                    if (session != generation) return;
+                }
+                detected.run();
+            });
         }
     }
 

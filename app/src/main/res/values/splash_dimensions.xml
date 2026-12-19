@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ uses a 288dp canvas for a splash icon without a background. -->
+    <dimen name="splash_icon_canvas">288dp</dimen>
+    <!-- Keep the entire rectangular logo inside the system's 192dp safe circle. -->
+    <dimen name="splash_logo_width">128dp</dimen>
+    <dimen name="splash_logo_height">135dp</dimen>
+    <!-- The platform scales non-adaptive splash artwork by 1.5 before masking. -->
+    <dimen name="splash_system_logo_width">85.333333dp</dimen>
+    <dimen name="splash_system_logo_height">90dp</dimen>
+</resources>

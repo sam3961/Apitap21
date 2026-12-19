@@ -117,7 +117,7 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
                         PERMISSION_REQUEST);
             }
         }
-        if (foreground == null || !startupReady || !config.on || !enabled || files == null || webMic
+        if (!readyForWakeDetection() || !startupReady || !config.on || !enabled || files == null || webMic
                 || panel != null || inCall()
                 || android.os.SystemClock.elapsedRealtime() - lastWake < 2000
                 || ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO)
@@ -134,11 +134,17 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
     }
 
     private void detected() {
-        if (foreground == null || !config.on || !enabled || webMic || panel != null || inCall()) return;
+        if (!readyForWakeDetection() || !config.on || !enabled || webMic || panel != null || inCall()) return;
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - lastWake < 2000) return;
         lastWake = now;
         showListening(foreground);
+    }
+
+    private boolean readyForWakeDetection() {
+        return foreground != null && !foreground.isFinishing() && !foreground.isDestroyed()
+                && (!(foreground instanceof ShoppingHomeActivity)
+                || ((ShoppingHomeActivity) foreground).readyForWakeDetection());
     }
 
     void showListening(Activity activity) {

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="@dimen/splash_icon_canvas"
+                android:height="@dimen/splash_icon_canvas" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <item android:width="@dimen/splash_system_logo_width"
+        android:height="@dimen/splash_system_logo_height"
+        android:gravity="center">
+        <bitmap android:src="@drawable/apitap_splash_logo" android:gravity="fill" />
+    </item>
+</layer-list>

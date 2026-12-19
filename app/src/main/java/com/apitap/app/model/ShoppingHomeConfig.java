@@ -9,7 +9,7 @@ import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings;
 /** Remote values are fetched at launch and take effect on the following launch. */
 public final class ShoppingHomeConfig {
     // Change this value and run a debug build again to choose its launch screen.
-    private static final LaunchUi LAUNCH_UI = LaunchUi.SHOPPING_HOME;
+    private static final LaunchUi LAUNCH_UI = LaunchUi.REMOTE_CONFIG;
 
     private enum LaunchUi {
         REMOTE_CONFIG,

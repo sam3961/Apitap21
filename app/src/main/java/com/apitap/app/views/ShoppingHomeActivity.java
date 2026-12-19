@@ -51,6 +51,13 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
     private final ExecutorService voiceConfigRequests = Executors.newSingleThreadExecutor();
     private final AtapNative bridge = new AtapNative();
     private View offlinePanel;
+    private View launchSplash;
+    private final android.os.Handler launchHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable launchTimeout = this::onShoppingHomeLoadError;
+    private boolean homeLoadFailed;
+    private boolean backRequestInFlight;
+    private long launchCheckDeadline;
     private String language;
     private String lastHomeAddress;
     private String pendingListenLanguage;
@@ -76,6 +83,10 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
 
         getWindow().setStatusBarColor(Color.WHITE);
         FrameLayout root = findViewById(R.id.aiWebRoot);
+        launchSplash = getLayoutInflater().inflate(R.layout.activity_splash, root, false);
+        launchSplash.setClickable(true);
+        root.addView(launchSplash);
+        matchSystemSplash();
         offlinePanel = getLayoutInflater().inflate(R.layout.view_shopping_home_offline, root, false);
         root.addView(offlinePanel);
         offlinePanel.findViewById(R.id.shopping_home_retry).setOnClickListener(view -> loadHome(true));
@@ -87,7 +98,49 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
         installHomeBridge();
     }
 
+    private void matchSystemSplash() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return;
+        getSplashScreen().setOnExitAnimationListener(systemSplash -> {
+            View icon = systemSplash.getIconView();
+            if (icon == null || icon.getWidth() == 0 || icon.getHeight() == 0
+                    || isFinishing() || isDestroyed() || launchSplash.getVisibility() != View.VISIBLE) {
+                systemSplash.remove();
+                return;
+            }
+            // Device splash renderers scale and mask icons differently. Retain the
+            // actual rendered artwork instead of guessing its size for the handoff.
+            android.graphics.Bitmap artwork = android.graphics.Bitmap.createBitmap(
+                    icon.getWidth(), icon.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            icon.draw(new android.graphics.Canvas(artwork));
+            int[] systemPosition = new int[2];
+            icon.getLocationOnScreen(systemPosition);
+            android.widget.ImageView logo = launchSplash.findViewById(R.id.splashLogo);
+            android.view.ViewGroup.LayoutParams params = logo.getLayoutParams();
+            params.width = icon.getWidth();
+            params.height = icon.getHeight();
+            logo.setLayoutParams(params);
+            logo.setImageBitmap(artwork);
+            logo.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    logo.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (!isFinishing() && !isDestroyed()) {
+                        int[] appPosition = new int[2];
+                        logo.getLocationOnScreen(appPosition);
+                        logo.setTranslationX(systemPosition[0] - appPosition[0]);
+                        logo.setTranslationY(systemPosition[1] - appPosition[1]);
+                    }
+                    systemSplash.remove();
+                    return true;
+                }
+            });
+        });
+    }
+
     private void installHomeBridge() {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(embeddedWebView(),
+                    SHOPPING_TOP_INSET_SCRIPT, BRIDGE_ORIGINS);
+        }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
         WebView web = embeddedWebView();
@@ -105,13 +158,20 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
 
     @Override protected void onShoppingHomePageStarted() {
         closePagePort();
+        homeLoadFailed = false;
     }
 
     @Override protected void onShoppingHomePageFinished() {
+        if (!documentStartBridge && isAtapUrl(currentPage()) && !isFinishing() && !isDestroyed()) {
+            closePagePort();
+        }
+        if (!homeLoadFailed && launchSplash != null && launchSplash.getVisibility() == View.VISIBLE) {
+            launchCheckDeadline = android.os.SystemClock.uptimeMillis() + 5000;
+            revealHomeWhenReady(pageBridgeGeneration);
+        }
         if (documentStartBridge || !isAtapUrl(currentPage()) || isFinishing() || isDestroyed()) return;
         // Older Android WebViews can transfer a private port to an exact origin after load.
         // The per-page token lets the main document reject messages injected by a frame.
-        closePagePort();
         int generation = pageBridgeGeneration;
         String token = UUID.randomUUID().toString();
         String register = "(function(){if(window!==window.top)return false;"
@@ -136,10 +196,48 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
 
     private void closePagePort() {
         pageBridgeGeneration++;
+        backRequestInFlight = false;
         if (pagePort != null) {
             pagePort.close();
             pagePort = null;
         }
+    }
+
+    @Override protected void navigateWebBack(boolean allowExit) {
+        if (backRequestInFlight || isFinishing() || isDestroyed()) return;
+        WebView web = embeddedWebView();
+        Uri page = currentPage();
+        if (!isAtapUrl(page) || (offlinePanel != null && offlinePanel.getVisibility() == View.VISIBLE)) {
+            super.navigateWebBack(allowExit);
+            return;
+        }
+        backRequestInFlight = true;
+        int generation = pageBridgeGeneration;
+        // The hosted Return button also handles inner steps that do not add a
+        // browser history entry. Only use it in the home document, where Return
+        // is guaranteed to stop at home instead of calling native close again.
+        web.evaluateJavascript("(function(){"
+                + "var sheet=document.getElementById('sheet');"
+                + "if(sheet&&!sheet.hidden&&sheet.getClientRects().length){sheet.click();return 'handled';}"
+                + "var home=document.querySelector('body.homepage .home>.htop');"
+                + "if(home&&home.getClientRects().length)return 'home';"
+                + "var back=document.querySelector('.pagehead .return');"
+                + "if(window.SHOP&&window.SHOP.screen==='shopping_home'"
+                + "&&back&&!back.disabled&&back.getClientRects().length){back.click();return 'handled';}"
+                + "return 'history';})()", result -> {
+            if (generation != pageBridgeGeneration || isFinishing() || isDestroyed()) return;
+            backRequestInFlight = false;
+            if ("\"handled\"".equals(result)) return;
+            if ("\"home\"".equals(result)) {
+                if (allowExit) finish();
+            } else if (web.canGoBack()) {
+                web.goBack();
+            } else {
+                // A redirect or location.replace can discard browser history.
+                // Recover home instead of exiting from a web destination.
+                loadHome(true);
+            }
+        });
     }
 
     private boolean canHandleHomeMessage() {
@@ -237,10 +335,15 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
         // Returning to the app keeps the current web destination unless capabilities changed.
         if (!retry && address.equals(lastHomeAddress) && offlinePanel.getVisibility() != View.VISIBLE) return;
         if (!hasNetwork()) {
-            offlinePanel.setVisibility(View.VISIBLE);
+            onShoppingHomeLoadError();
             return;
         }
         offlinePanel.setVisibility(View.GONE);
+        homeLoadFailed = false;
+        if (launchSplash.getVisibility() == View.VISIBLE) {
+            launchHandler.removeCallbacks(launchTimeout);
+            launchHandler.postDelayed(launchTimeout, 20000);
+        }
         lastHomeAddress = address;
         embeddedWebView().loadUrl(address);
     }
@@ -253,7 +356,41 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
     }
 
     @Override protected void onShoppingHomeLoadError() {
-        if (!hasNetwork() && offlinePanel != null) offlinePanel.setVisibility(View.VISIBLE);
+        homeLoadFailed = true;
+        launchHandler.removeCallbacksAndMessages(null);
+        boolean connected = hasNetwork();
+        if (offlinePanel != null)
+            offlinePanel.setVisibility(connected ? View.GONE : View.VISIBLE);
+        // Keep the server/WebView's own error visible when a connection exists.
+        // Offline retries retain the splash underneath the native no-connection panel.
+        if (connected && launchSplash != null) launchSplash.setVisibility(View.GONE);
+    }
+
+    private void revealHomeWhenReady(int generation) {
+        if (homeLoadFailed || generation != pageBridgeGeneration || isFinishing() || isDestroyed()) return;
+        WebView web = embeddedWebView();
+        web.evaluateJavascript("(function(){var main=document.getElementById('main');"
+                + "if(!main)return true;"
+                + "var home=document.querySelector('body.homepage .home>.htop');"
+                + "var top=home||document.querySelector('header#top:not([hidden])');"
+                + "return !!top&&top.getBoundingClientRect().height>0&&main.children.length>0"
+                + "&&Array.from(main.querySelectorAll('img')).every(function(image){return image.complete;});})()", ready -> {
+            if (homeLoadFailed || generation != pageBridgeGeneration || isFinishing() || isDestroyed()) return;
+            if (!"true".equals(ready)
+                    && android.os.SystemClock.uptimeMillis() < launchCheckDeadline) {
+                launchHandler.postDelayed(() -> revealHomeWhenReady(generation), 100);
+                return;
+            }
+            // Wait for the corrected page layout to reach the next rendered frame.
+            web.postVisualStateCallback(generation, new WebView.VisualStateCallback() {
+                @Override public void onComplete(long requestId) {
+                    if (homeLoadFailed || generation != pageBridgeGeneration
+                            || isFinishing() || isDestroyed()) return;
+                    launchHandler.removeCallbacks(launchTimeout);
+                    launchSplash.setVisibility(View.GONE);
+                }
+            });
+        });
     }
 
     private void applyVoiceConfig(ShoppingHomeIcons.Voice config) {
@@ -283,6 +420,12 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
     }
 
     boolean startupLocationComplete() { return startupLocationComplete; }
+
+    boolean readyForWakeDetection() {
+        return foreground && startupLocationComplete && launchSplash != null
+                && launchSplash.getVisibility() != View.VISIBLE
+                && offlinePanel != null && offlinePanel.getVisibility() != View.VISIBLE;
+    }
 
     private void requestStartupLocationPermission() {
         if (startupLocationComplete || startupLocationRequestInFlight || isFinishing()) return;
@@ -353,6 +496,7 @@ public class ShoppingHomeActivity extends AiWebViewActivity {
     }
 
     @Override protected void onDestroy() {
+        launchHandler.removeCallbacksAndMessages(null);
         closePagePort();
         voiceConfigRequests.shutdownNow();
         super.onDestroy();
