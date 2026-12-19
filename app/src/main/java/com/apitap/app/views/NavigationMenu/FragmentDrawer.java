@@ -116,6 +116,14 @@ public class FragmentDrawer extends Fragment {
         recyclerView.setAdapter(adapter);
         recyclerView.setLayoutManager(new LinearLayoutManager(getActivity()));
 
+        View employeeAppAction = layout.findViewById(R.id.employee_app_action);
+        employeeAppAction.setOnClickListener(view -> {
+            if (drawerListener != null) {
+                drawerListener.onEmployeeAppSelected(view, requireActivity());
+            }
+            mDrawerLayout.closeDrawer(containerView);
+        });
+
 
         closeDrawer.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -239,6 +247,9 @@ public class FragmentDrawer extends Fragment {
 
     public interface FragmentDrawerListener {
         public void onDrawerItemSelected(View view, int position);
+        default void onEmployeeAppSelected(View view, android.app.Activity activity) {
+            com.apitap.app.views.ConnectedAppsLauncher.openEmployeeApp(activity);
+        }
 
     }
 }

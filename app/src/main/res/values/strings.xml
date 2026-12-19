@@ -14,6 +14,13 @@
     <string name="item_not_available">Item not available</string>
     <string name="the_options_are_required">The options are required</string>
     <string name="shopping_assistant">Shopping Assistant</string>
+    <string name="employee_app_menu_title">Employee App</string>
+    <string name="employee_app_subtitle">Shifts and work hours</string>
+    <string name="employee_app_unavailable_title">Employee App</string>
+    <string name="employee_app_unavailable_message">We couldn’t open the app. View its official store listing to install or update it.</string>
+    <string name="employee_app_view_store">View in store</string>
+    <string name="employee_app_not_now">Not now</string>
+    <string name="employee_app_store_unverified">The official store listing could not be verified.</string>
 
 
     <!--sign up-->
@@ -296,4 +303,8 @@
 
     <string name="ai_chat_loading">One moment...</string>
     <string name="ai_chat_load_error">Chat could not load. Please go back and try again.</string>
+    <string name="shopping_home_offline_title">No Connection</string>
+    <string name="shopping_home_offline_message">Check your internet and try again.</string>
+    <string name="shopping_home_retry">Try Again</string>
+    <string name="shopping_home_mic_permission">Please allow the microphone to search by voice.</string>
 </resources>

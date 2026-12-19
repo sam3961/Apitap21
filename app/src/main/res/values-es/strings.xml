@@ -1,0 +1,13 @@
+<resources>
+    <string name="employee_app_menu_title">Aplicación para empleados</string>
+    <string name="employee_app_subtitle">Turnos y horas de trabajo</string>
+    <string name="employee_app_unavailable_title">Aplicación para empleados</string>
+    <string name="employee_app_unavailable_message">No pudimos abrir la app. Consulta la ficha oficial para instalarla o actualizarla.</string>
+    <string name="employee_app_view_store">Ver en la tienda</string>
+    <string name="employee_app_not_now">Ahora no</string>
+    <string name="employee_app_store_unverified">No se pudo verificar la ficha oficial de la tienda.</string>
+    <string name="shopping_home_offline_title">Sin conexión</string>
+    <string name="shopping_home_offline_message">Revisa tu internet e inténtalo de nuevo.</string>
+    <string name="shopping_home_retry">Intentar de nuevo</string>
+    <string name="shopping_home_mic_permission">Permite el micrófono para buscar por voz.</string>
+</resources>

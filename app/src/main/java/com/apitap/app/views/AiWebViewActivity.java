@@ -95,7 +95,7 @@ public class AiWebViewActivity extends Activity {
         }
 
         View root = findViewById(R.id.aiWebRoot);
-        root.setBackgroundColor(screen == null ? Color.TRANSPARENT : Color.WHITE);
+        root.setBackgroundColor(screen == null && !isShoppingHome() ? Color.TRANSPARENT : Color.WHITE);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
@@ -110,6 +110,10 @@ public class AiWebViewActivity extends Activity {
         loadingText = findViewById(R.id.aiLoadingText);
         loadingProgress = findViewById(R.id.aiLoadingProgress);
         setupWebView();
+        if (isShoppingHome()) {
+            loading.setVisibility(View.GONE);
+            return;
+        }
         if ("shopping_account".equals(screen)
                 || getPreferences(MODE_PRIVATE).getBoolean("ai_disclosure_accepted", false)) {
             loadChat();
@@ -130,6 +134,16 @@ public class AiWebViewActivity extends Activity {
             disclosure.show();
         }
     }
+
+    protected boolean isShoppingHome() { return false; }
+
+    protected final WebView embeddedWebView() { return webView; }
+
+    protected void onShoppingHomePageStarted() { }
+
+    protected void onShoppingHomePageFinished() { }
+
+    protected void onShoppingHomeLoadError() { }
 
     @SuppressLint("SetJavaScriptEnabled")
     private void setupWebView() {
@@ -153,18 +167,23 @@ public class AiWebViewActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(com.apitap.app.BuildConfig.DEBUG);
 
         webView.setBackgroundColor(Color.TRANSPARENT);
-        webView.addJavascriptInterface(new AtapNative(), "AtapNative");
+        if (!isShoppingHome()) webView.addJavascriptInterface(new AtapNative(), "AtapNative");
 
         webView.setWebViewClient(
                 new WebViewClient() {
 
                     @Override
                     public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                        if (isShoppingHome()) onShoppingHomePageStarted();
                         WakeWordManager.get(AiWebViewActivity.this).setWebMic(false);
                         finishLocationRequest(pendingLocationCallback, false);
                         // Also guard navigations (such as POST) that can skip URL overriding.
                         if (!isAtapUrl(Uri.parse(url))) {
                             view.stopLoading();
+                            if (isShoppingHome()) {
+                                if (view.canGoBack()) view.goBack();
+                                return;
+                            }
                             view.removeJavascriptInterface("AtapNative");
                             finish();
                         }
@@ -172,6 +191,10 @@ public class AiWebViewActivity extends Activity {
 
                     @Override
                     public void onPageFinished(WebView view, String url) {
+                        if (isShoppingHome()) {
+                            if (isAtapUrl(Uri.parse(url))) onShoppingHomePageFinished();
+                            return;
+                        }
                         if (!loadFailed && isAtapUrl(Uri.parse(url))) {
                             if (screen != null && screen.startsWith("shopping")) {
                                 // The WebView is already below the status bar. The hosted shopping
@@ -195,13 +218,15 @@ public class AiWebViewActivity extends Activity {
                     @Override
                     public void onReceivedError(WebView view, WebResourceRequest request,
                                                 android.webkit.WebResourceError error) {
-                        if (request.isForMainFrame()) showLoadError();
+                        if (!request.isForMainFrame()) return;
+                        if (isShoppingHome()) onShoppingHomeLoadError();
+                        else showLoadError();
                     }
 
                     @Override
                     public void onReceivedHttpError(WebView view, WebResourceRequest request,
                                                     android.webkit.WebResourceResponse response) {
-                        if (request.isForMainFrame()) showLoadError();
+                        if (!isShoppingHome() && request.isForMainFrame()) showLoadError();
                     }
 
                     @Override
@@ -209,12 +234,12 @@ public class AiWebViewActivity extends Activity {
                             WebView view,
                             WebResourceRequest request) {
 
-                        return !isAtapUrl(request.getUrl());
+                        return handleNavigation(request.getUrl(), request.isForMainFrame());
                     }
 
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                        return !isAtapUrl(Uri.parse(url));
+                        return handleNavigation(Uri.parse(url), true);
                     }
                 }
         );
@@ -234,6 +259,10 @@ public class AiWebViewActivity extends Activity {
                             java.util.List<String> missing = new java.util.ArrayList<>();
                             for (String resource : request.getResources()) {
                                 String permission = mediaPermission(resource);
+                                if (isShoppingHome() && permission == null) {
+                                    request.deny();
+                                    return;
+                                }
                                 if (permission != null && ContextCompat.checkSelfPermission(
                                         AiWebViewActivity.this, permission) != PackageManager.PERMISSION_GRANTED) {
                                     missing.add(permission);
@@ -543,11 +572,37 @@ public class AiWebViewActivity extends Activity {
         });
     }
 
-    private static boolean isAtapUrl(Uri uri) {
-        return "https".equalsIgnoreCase(uri.getScheme())
+    protected static boolean isAtapUrl(Uri uri) {
+        return uri != null && "https".equalsIgnoreCase(uri.getScheme())
                 && "ai.atapai.com".equalsIgnoreCase(uri.getHost())
                 && (uri.getPort() == -1 || uri.getPort() == 443)
                 && uri.getUserInfo() == null;
+    }
+
+    private boolean handleNavigation(Uri uri, boolean mainFrame) {
+        if (isAtapUrl(uri)) return false;
+        if (isShoppingHome() && mainFrame) openExternalUrl(uri);
+        return true;
+    }
+
+    private void openExternalUrl(Uri uri) {
+        final String action;
+        if ("tel".equalsIgnoreCase(uri.getScheme())) {
+            if (uri.getSchemeSpecificPart() == null || uri.getSchemeSpecificPart().isEmpty()) return;
+            action = Intent.ACTION_DIAL;
+        } else if (("https".equalsIgnoreCase(uri.getScheme())
+                || (isShoppingHome() && "http".equalsIgnoreCase(uri.getScheme())))
+                && uri.getHost() != null && uri.getUserInfo() == null) {
+            action = Intent.ACTION_VIEW;
+        } else {
+            return;
+        }
+        if (isFinishing() || isDestroyed()) return;
+        try {
+            startActivity(new Intent(action, uri));
+        } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
+            // No external app can handle this link.
+        }
     }
 
     // This interface is installed only on the navigation-restricted aTap WebView.
@@ -563,31 +618,24 @@ public class AiWebViewActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void close(String json) {
-            runOnUiThread(() -> finish());
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (isShoppingHome()) {
+                    if (webView.canGoBack()) webView.goBack();
+                } else {
+                    finish();
+                }
+            });
         }
 
         @android.webkit.JavascriptInterface
         public void openUrl(String json) {
             try {
                 Uri uri = Uri.parse(new org.json.JSONObject(json).optString("url", ""));
-                final String action;
-                if ("tel".equalsIgnoreCase(uri.getScheme())) {
-                    if (uri.getSchemeSpecificPart() == null
-                            || uri.getSchemeSpecificPart().isEmpty()) return;
-                    action = Intent.ACTION_DIAL;
-                } else if ("https".equalsIgnoreCase(uri.getScheme())
-                        && uri.getHost() != null && uri.getUserInfo() == null) {
-                    action = Intent.ACTION_VIEW;
-                } else {
-                    return;
-                }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    try {
-                        startActivity(new Intent(action, uri));
-                    } catch (android.content.ActivityNotFoundException ignored) {
-                        // No external app is installed to handle this link.
-                    }
+                    if (isShoppingHome() && isAtapUrl(uri)) webView.loadUrl(uri.toString());
+                    else openExternalUrl(uri);
                 });
             } catch (org.json.JSONException | IllegalArgumentException ignored) {
                 // Ignore malformed bridge payloads.
@@ -641,8 +689,12 @@ public class AiWebViewActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-
-        finish();
+        if (isShoppingHome()) {
+            if (webView.canGoBack()) webView.goBack();
+            else super.onBackPressed();
+        } else {
+            finish();
+        }
     }
 
     @Override

@@ -33,7 +33,6 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
     private final WakeWordEngine engine = new WakeWordEngine();
     private final ShoppingVoiceInput voice;
     private ShoppingHomeIcons.Wake config = ShoppingHomeIcons.Wake.off();
-    private ShoppingHomeIcons.Search search = ShoppingHomeIcons.defaultSearch();
     private WakeModelStore.Files files;
     private Activity foreground;
     private ShoppingListeningDialog panel;
@@ -58,10 +57,7 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
 
     boolean available() { return config.on; }
     boolean enabled() { return enabled; }
-    String phrase() { return config.phrase; }
-
-    void update(ShoppingHomeIcons.Wake wake, ShoppingHomeIcons.Search searchConfig) {
-        search = searchConfig;
+    void update(ShoppingHomeIcons.Wake wake) {
         if (!wake.on) {
             config = wake;
             files = null;
@@ -146,6 +142,13 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
     }
 
     void showListening(Activity activity) {
+        String language = activity instanceof ShoppingHomeActivity
+                ? ((ShoppingHomeActivity) activity).voiceLanguage()
+                : activity.getResources().getConfiguration().getLocales().get(0).toLanguageTag();
+        showListening(activity, language);
+    }
+
+    void showListening(Activity activity, String language) {
         if (panel != null || activity.isFinishing() || activity.isDestroyed()) return;
         engine.stop();
         ShoppingListeningDialog dialog = new ShoppingListeningDialog(activity,
@@ -157,16 +160,15 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
             @Override public void onRetry() {
                 if (panel == null) return;
                 panel.showListening();
-                startCapture(activity, panel);
+                startCapture(activity, panel, language);
             }
         });
         panel = dialog;
         dialog.open();
-        startCapture(activity, dialog);
+        startCapture(activity, dialog, language);
     }
 
-    private void startCapture(Activity activity, ShoppingListeningDialog dialog) {
-        String language = activity.getResources().getConfiguration().getLocales().get(0).toLanguageTag();
+    private void startCapture(Activity activity, ShoppingListeningDialog dialog, String language) {
         if (!voice.start(language, new ShoppingVoiceInput.Listener() {
             @Override public void onText(String text) {
                 if (panel == dialog) dialog.setWords(text);
@@ -183,9 +185,15 @@ public final class WakeWordManager implements Application.ActivityLifecycleCallb
                     dialog.showError(failed);
                     return;
                 }
+                if (activity instanceof ShoppingHomeActivity) {
+                    closePanel();
+                    ((ShoppingHomeActivity) activity).heard(text);
+                    return;
+                }
                 Intent intent = new Intent(activity, AiWebViewActivity.class);
                 intent.putExtra(AiWebViewActivity.EXTRA_SCREEN, "shopping");
-                intent.putExtra(AiWebViewActivity.EXTRA_OPEN_URL, search.openUrl + Uri.encode(text));
+                intent.putExtra(AiWebViewActivity.EXTRA_OPEN_URL,
+                        "https://ai.atapai.com/embed?screen=shopping&q=" + Uri.encode(text));
                 activity.startActivity(intent);
                 closePanel();
             }

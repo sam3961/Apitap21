@@ -267,13 +267,11 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
     protected void onCreate(Bundle savedInstanceState) {
         // Snapshot the cached mode before fetching. Remote changes apply on the next launch.
         boolean shoppingHome = ShoppingHomeConfig.isShoppingThisLaunch(this);
-        String shoppingFunctions = ShoppingHomeConfig.functions(this);
         ShoppingHomeConfig.fetchForNextLaunch(this);
         if (shoppingHome) {
             super.onCreate(null);
             startActivity(new Intent(this, ShoppingHomeActivity.class)
-                    .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true)
-                    .putExtra(ShoppingHomeActivity.EXTRA_FUNCTIONS, shoppingFunctions));
+                    .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true));
             finish();
             return;
         }
@@ -1043,6 +1041,11 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
     @Override
     public void onDrawerItemSelected(View view, int position) {
         drawerItemSelected(position);
+    }
+
+    @Override
+    public void onEmployeeAppSelected(View view, android.app.Activity activity) {
+        ConnectedAppsLauncher.openEmployeeApp(activity);
     }
 
     private void drawerItemSelected(int position) {

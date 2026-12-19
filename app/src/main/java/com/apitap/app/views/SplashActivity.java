@@ -65,11 +65,9 @@ public class SplashActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         com.apitap.app.model.ShoppingHomeConfig.beginLaunch(this);
         if (com.apitap.app.model.ShoppingHomeConfig.isShoppingThisLaunch(this)) {
-            String functions = com.apitap.app.model.ShoppingHomeConfig.functions(this);
             com.apitap.app.model.ShoppingHomeConfig.fetchForNextLaunch(this);
             startActivity(new Intent(this, ShoppingHomeActivity.class)
-                    .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true)
-                    .putExtra(ShoppingHomeActivity.EXTRA_FUNCTIONS, functions));
+                    .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true));
             finish();
             return;
         }
