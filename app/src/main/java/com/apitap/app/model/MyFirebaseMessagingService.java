@@ -58,6 +58,11 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage remoteMessage) {
+        if (ShoppingHomeConfig.isShoppingThisLaunch(this)) {
+            // Marketplace notifications cannot link to hidden merchant screens.
+            // aTap shopping notifications need their own delivery contract.
+            return;
+        }
 
         try {
             if (remoteMessage.getFrom() != null)
@@ -427,6 +432,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
     @Override
     public void onNewToken(@NonNull String token) {
         super.onNewToken(token);
+        if (ShoppingHomeConfig.isShoppingThisLaunch(this)) return;
         ModelManager.getInstance().getLoginManager().registerFCM(getApplicationContext(),
                 Operations.makeJsonGetFCM(getApplicationContext(), token));
     }

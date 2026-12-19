@@ -63,6 +63,16 @@ public class SplashActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.apitap.app.model.ShoppingHomeConfig.beginLaunch(this);
+        if (com.apitap.app.model.ShoppingHomeConfig.isShoppingThisLaunch(this)) {
+            String functions = com.apitap.app.model.ShoppingHomeConfig.functions(this);
+            com.apitap.app.model.ShoppingHomeConfig.fetchForNextLaunch(this);
+            startActivity(new Intent(this, ShoppingHomeActivity.class)
+                    .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true)
+                    .putExtra(ShoppingHomeActivity.EXTRA_FUNCTIONS, functions));
+            finish();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.colorWhite));
         }

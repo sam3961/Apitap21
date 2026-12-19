@@ -6,7 +6,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
-import android.widget.ImageButton;
+import androidx.core.content.ContextCompat;
+import androidx.core.widget.ImageViewCompat;
+import android.content.res.ColorStateList;
 
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -59,17 +61,35 @@ public class AdapterStreamDirectory extends RecyclerView.Adapter<AdapterStreamDi
     public void onBindViewHolder(ViewHolder holder, final int position) {
 
 
+        boolean selected = liveStreams != null && liveStreams.get(position) == selectedStream;
         if (liveStreams != null) {
             LiveStream stream = liveStreams.get(position);
             holder.textViewChannelName.setText(stream.name);
-            holder.textViewChannelDescription.setText(stream == selectedStream ? "Selected" : "Tap to listen");
-            holder.itemView.setSelected(stream == selectedStream);
+        } else {
+            holder.textViewChannelName.setText(requestList.get(position));
         }
-        boolean showPause = liveStreams != null && liveStreams.get(position) == selectedStream && playbackRequested;
+        holder.textViewChannelDescription.setText(selected
+                ? R.string.live_audio_selected : R.string.live_audio_tap);
+        holder.textViewChannelDescription.setTextColor(ContextCompat.getColor(context, selected
+                ? R.color.live_audio_selected_text : R.color.live_audio_secondary));
+        holder.itemView.setSelected(selected);
+        holder.card.setSelected(selected);
+        holder.badge.setSelected(selected);
+        holder.number.setText(String.valueOf(position + 1));
+        int iconColor = ContextCompat.getColor(context, selected
+                ? R.color.colorPurple : R.color.live_audio_icon);
+        holder.number.setTextColor(iconColor);
+        ImageViewCompat.setImageTintList(holder.tv, ColorStateList.valueOf(iconColor));
+        holder.playPause.setSelected(selected);
+        ImageViewCompat.setImageTintList(holder.playPause, ColorStateList.valueOf(
+                ContextCompat.getColor(context, selected ? R.color.colorWhite : R.color.live_audio_text)));
+        boolean showPause = selected && playbackRequested;
         holder.playPause.setImageResource(showPause ? R.drawable.ic_pause_24 : R.drawable.ic_baseline_play_arrow_24);
-        holder.playPause.setContentDescription(showPause ? "Pause" : "Play");
-        holder.playPause.setOnClickListener(v -> holder.itemView.performClick());
-        holder.itemView.setOnClickListener(v -> {
+        holder.card.setContentDescription(context.getString(showPause
+                ? R.string.live_audio_pause_channel : R.string.live_audio_play,
+                holder.textViewChannelName.getText()) + ", "
+                + holder.textViewChannelDescription.getText());
+        holder.card.setOnClickListener(v -> {
             int current = holder.getBindingAdapterPosition();
             if (current != RecyclerView.NO_POSITION) adapterClick.onItemClick(current);
         });
@@ -83,21 +103,27 @@ public class AdapterStreamDirectory extends RecyclerView.Adapter<AdapterStreamDi
 
     @Override
     public int getItemCount() {
-       // return requestList.size();
-        return liveStreams == null ? 6 : liveStreams.size();
+        return liveStreams == null ? requestList.size() : liveStreams.size();
     }
 
 
     public class ViewHolder extends RecyclerView.ViewHolder {
 
-        private TextView textViewChannelName, textViewChannelDescription;
-        private ImageView playPause;
+        private TextView textViewChannelName, textViewChannelDescription, number;
+        private ImageView playPause, tv;
+        private View card, badge;
 
         public ViewHolder(View itemView) {
             super(itemView);
             playPause = itemView.findViewById(R.id.imageViewNext);
             textViewChannelName = itemView.findViewById(R.id.textViewChannelName);
             textViewChannelDescription = itemView.findViewById(R.id.textViewChannelDescription);
+            card = itemView.findViewById(R.id.liveChannelCard);
+            badge = itemView.findViewById(R.id.liveTvBadge);
+            number = itemView.findViewById(R.id.liveTvNumber);
+            tv = itemView.findViewById(R.id.imageViewTv);
+            textViewChannelName.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            textViewChannelDescription.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
 
         }

@@ -4,14 +4,17 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -23,13 +26,29 @@ import android.webkit.WebViewClient;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.location.LocationManagerCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.apitap.app.R;
+import com.google.android.gms.common.api.ResolvableApiException;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.LocationSettingsRequest;
+import com.google.android.gms.location.Priority;
 
 public class AiWebViewActivity extends Activity {
+    public static final String EXTRA_SCREEN = "ai_screen";
+    public static final String EXTRA_OPEN_URL = "ai_open_url";
+    private static final String[] ALLOWED_SCREENS = {"shopping", "shopping_gifts",
+            "shopping_dinners", "shopping_ads", "shopping_lists", "shopping_stores",
+            "shopping_favorites", "shopping_carts", "shopping_account",
+            "shopping_notifications", "help"};
 
     private static final int REQUEST_AI_PERMISSIONS = 1001;
     private static final int FILE_CHOOSER_REQUEST = 1002;
+    private static final int REQUEST_CAMERA_FOR_FILE = 1004;
 
     private WebView webView;
     private android.view.View loading;
@@ -40,12 +59,18 @@ public class AiWebViewActivity extends Activity {
     private GeolocationPermissions.Callback pendingLocationCallback;
     private String pendingLocationOrigin;
     private static final int REQUEST_LOCATION_PERMISSION = 1003;
+    private static final int REQUEST_LOCATION_SETTINGS = 1005;
+    private boolean locationPermissionRequestInFlight;
+    private GeolocationPermissions.Callback resolvingLocationCallback;
     private boolean loadFailed;
+    private String screen;
     private int widgetChecks;
     private final Runnable loadTimeout = () -> showLoadError();
 
 
     private ValueCallback<Uri[]> filePathCallback;
+    private Uri cameraPhotoUri;
+    private WebChromeClient.FileChooserParams pendingFileChooserParams;
 
     private static final String AI_URL =
             "https://ai.atapai.com/embed";
@@ -57,30 +82,53 @@ public class AiWebViewActivity extends Activity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-        );
-
         Window window = getWindow();
-
-        window.setBackgroundDrawableResource(
-                android.R.color.transparent
-        );
-
-        window.setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT
-        );
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        WindowCompat.setDecorFitsSystemWindows(window, false);
+        WindowCompat.getInsetsController(window, window.getDecorView())
+                .setAppearanceLightStatusBars(true);
         setContentView(R.layout.activity_ai_webview);
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        String requested = getIntent().getStringExtra(EXTRA_SCREEN);
+        for (String allowed : ALLOWED_SCREENS) {
+            if (allowed.equals(requested)) screen = allowed;
+        }
+
+        View root = findViewById(R.id.aiWebRoot);
+        root.setBackgroundColor(screen == null ? Color.TRANSPARENT : Color.WHITE);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            androidx.core.graphics.Insets keyboard = insets.getInsets(WindowInsetsCompat.Type.ime());
+            view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(root);
 
         webView = findViewById(R.id.aiWebView);
         loading = findViewById(R.id.aiLoading);
         loadingText = findViewById(R.id.aiLoadingText);
         loadingProgress = findViewById(R.id.aiLoadingProgress);
         setupWebView();
-        uiHandler.postDelayed(loadTimeout, 20000);
-        loadChat();
+        if ("shopping_account".equals(screen)
+                || getPreferences(MODE_PRIVATE).getBoolean("ai_disclosure_accepted", false)) {
+            loadChat();
+        } else {
+            android.app.AlertDialog disclosure = new android.app.AlertDialog.Builder(this)
+                    .setMessage("The Shopping Assistant uses AI from aTap. What you type, and your location if you allow it, is sent to aTap to find products for you.")
+                    .setPositiveButton("Continue", (dialog, which) -> {
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("ai_disclosure_accepted", true).apply();
+                        loadChat();
+                    })
+                    .setNegativeButton("Not Now", (dialog, which) -> finish())
+                    .setCancelable(false).create();
+            disclosure.setOnShowListener(dialog -> {
+                int buttonColor = Color.rgb(75, 112, 7);
+                disclosure.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setTextColor(buttonColor);
+                disclosure.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setTextColor(buttonColor);
+            });
+            disclosure.show();
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -92,9 +140,12 @@ public class AiWebViewActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
+        settings.setGeolocationEnabled(true);
+        CookieManager.getInstance().setAcceptCookie(true);
 
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        // Android's photo picker and camera return content:// URIs for uploads.
+        settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
         settings.setMediaPlaybackRequiresUserGesture(false);
@@ -109,6 +160,8 @@ public class AiWebViewActivity extends Activity {
 
                     @Override
                     public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                        WakeWordManager.get(AiWebViewActivity.this).setWebMic(false);
+                        finishLocationRequest(pendingLocationCallback, false);
                         // Also guard navigations (such as POST) that can skip URL overriding.
                         if (!isAtapUrl(Uri.parse(url))) {
                             view.stopLoading();
@@ -119,7 +172,24 @@ public class AiWebViewActivity extends Activity {
 
                     @Override
                     public void onPageFinished(WebView view, String url) {
-                        if (!loadFailed && isAtapUrl(Uri.parse(url))) checkWidgetReady();
+                        if (!loadFailed && isAtapUrl(Uri.parse(url))) {
+                            if (screen != null && screen.startsWith("shopping")) {
+                                // The WebView is already below the status bar. The hosted shopping
+                                // page also adds safe-area-inset-top to #top, creating a second gap.
+                                view.evaluateJavascript("(function(){"
+                                        + "if(!document.getElementById('atap-native-top-inset')"
+                                        + "&&document.getElementById('top')){"
+                                        + "var s=document.createElement('style');"
+                                        + "s.id='atap-native-top-inset';"
+                                        + "s.textContent='header#top{padding-top:8px!important}';"
+                                        + "document.head.appendChild(s);}})()", null);
+                            }
+                            if (screen == null) checkWidgetReady();
+                            else {
+                                loading.setVisibility(android.view.View.GONE);
+                                uiHandler.removeCallbacks(loadTimeout);
+                            }
+                        }
                     }
 
                     @Override
@@ -187,18 +257,14 @@ public class AiWebViewActivity extends Activity {
                     @Override
                     public void onGeolocationPermissionsShowPrompt(String origin,
                             GeolocationPermissions.Callback callback) {
-                        if (!isAtapUrl(Uri.parse(origin)) || pendingLocationCallback != null) {
+                        if (!isAtapUrl(Uri.parse(origin)) || pendingLocationCallback != null
+                                || locationPermissionRequestInFlight || resolvingLocationCallback != null) {
                             callback.invoke(origin, false, false);
-                        } else if (hasLocationPermission()) {
-                            callback.invoke(origin, true, false);
-                        } else {
-                            pendingLocationCallback = callback;
-                            pendingLocationOrigin = origin;
-                            ActivityCompat.requestPermissions(AiWebViewActivity.this,
-                                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION},
-                                    REQUEST_LOCATION_PERMISSION);
+                            return;
                         }
+                        pendingLocationCallback = callback;
+                        pendingLocationOrigin = origin;
+                        requestShoppingLocation(callback);
                     }
 
                     @Override
@@ -215,23 +281,14 @@ public class AiWebViewActivity extends Activity {
 
                         if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                         filePathCallback = callback;
-
-                        Intent intent =
-                                params.createIntent();
-
-                        try {
-
-                            startActivityForResult(
-                                    intent,
-                                    FILE_CHOOSER_REQUEST
-                            );
-
-                        } catch (Exception e) {
-
-                            filePathCallback = null;
-                            return false;
+                        if (ContextCompat.checkSelfPermission(AiWebViewActivity.this, Manifest.permission.CAMERA)
+                                != PackageManager.PERMISSION_GRANTED) {
+                            pendingFileChooserParams = params;
+                            ActivityCompat.requestPermissions(AiWebViewActivity.this,
+                                    new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_FOR_FILE);
+                        } else {
+                            launchFileChooser(params);
                         }
-
                         return true;
                     }
                 }
@@ -244,22 +301,116 @@ public class AiWebViewActivity extends Activity {
         return null;
     }
 
+    private void launchFileChooser(WebChromeClient.FileChooserParams params) {
+        try {
+            Intent files = params.createIntent();
+            Intent chooser = Intent.createChooser(files, "Choose a photo");
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED) {
+                Intent camera = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                if (camera.resolveActivity(getPackageManager()) != null) {
+                    java.io.File image = java.io.File.createTempFile("shopping_photo_", ".jpg", getCacheDir());
+                    cameraPhotoUri = androidx.core.content.FileProvider.getUriForFile(
+                            this, getPackageName() + ".provider", image);
+                    camera.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                    camera.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                }
+            }
+            startActivityForResult(chooser, FILE_CHOOSER_REQUEST);
+        } catch (Exception e) {
+            if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+            cameraPhotoUri = null;
+        }
+    }
+
     private void grantMediaPermissions(PermissionRequest request) {
-        java.util.List<String> granted = new java.util.ArrayList<>();
         for (String resource : request.getResources()) {
             String permission = mediaPermission(resource);
             if (permission != null && ContextCompat.checkSelfPermission(this, permission)
-                    == PackageManager.PERMISSION_GRANTED) granted.add(resource);
+                    != PackageManager.PERMISSION_GRANTED) {
+                request.deny();
+                return;
+            }
         }
-        if (granted.isEmpty()) request.deny();
-        else request.grant(granted.toArray(new String[0]));
+        if (request.getResources().length == 0) request.deny();
+        else request.grant(request.getResources());
+    }
+
+    private boolean hasPreciseLocationPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private boolean hasLocationPermission() {
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                == PackageManager.PERMISSION_GRANTED
+        return hasPreciseLocationPermission()
                 || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestShoppingLocation(GeolocationPermissions.Callback callback) {
+        // Approximate access from an older build is not a precise-location grant.
+        // Offer the system precision choice once, then respect an approximate-only choice.
+        boolean precisionRequested = getSharedPreferences("shopping_location", MODE_PRIVATE)
+                .getBoolean("precise_permission_requested", false);
+        if (!hasPreciseLocationPermission() && (!hasLocationPermission() || !precisionRequested)) {
+            getSharedPreferences("shopping_location", MODE_PRIVATE).edit()
+                    .putBoolean("precise_permission_requested", true).apply();
+            locationPermissionRequestInFlight = true;
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION}, REQUEST_LOCATION_PERMISSION);
+            return;
+        }
+        checkShoppingLocationSettings(callback, true);
+    }
+
+    private boolean deviceLocationEnabled() {
+        LocationManager manager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        return manager != null && LocationManagerCompat.isLocationEnabled(manager);
+    }
+
+    private void checkShoppingLocationSettings(GeolocationPermissions.Callback callback,
+                                               boolean offerResolution) {
+        if (callback == null || callback != pendingLocationCallback || isFinishing() || isDestroyed()) return;
+        if (!hasLocationPermission()) {
+            finishLocationRequest(callback, false);
+            return;
+        }
+        // Permission and device location/GPS settings are separate checks. This only
+        // validates settings; the hosted page still obtains its coordinates via WebView.
+        int priority = hasPreciseLocationPermission() ? Priority.PRIORITY_HIGH_ACCURACY
+                : Priority.PRIORITY_BALANCED_POWER_ACCURACY;
+        LocationSettingsRequest request = new LocationSettingsRequest.Builder()
+                .addLocationRequest(new LocationRequest.Builder(priority, 10000).build())
+                .build();
+        LocationServices.getSettingsClient(this).checkLocationSettings(request)
+                .addOnSuccessListener(result -> finishLocationRequest(callback, deviceLocationEnabled()))
+                .addOnFailureListener(error -> {
+                    if (callback != pendingLocationCallback || isFinishing() || isDestroyed()) return;
+                    if (offerResolution && error instanceof ResolvableApiException) {
+                        resolvingLocationCallback = callback;
+                        try {
+                            ((ResolvableApiException) error).startResolutionForResult(
+                                    this, REQUEST_LOCATION_SETTINGS);
+                            return;
+                        } catch (IntentSender.SendIntentException ignored) {
+                            resolvingLocationCallback = null;
+                        }
+                    }
+                    // Devices without Google location settings support can still use
+                    // WebView's platform location provider when location is enabled.
+                    finishLocationRequest(callback, deviceLocationEnabled());
+                });
+    }
+
+    private void finishLocationRequest(GeolocationPermissions.Callback callback, boolean allow) {
+        if (callback == null || callback != pendingLocationCallback) return;
+        String origin = pendingLocationOrigin;
+        pendingLocationCallback = null;
+        pendingLocationOrigin = null;
+        callback.invoke(origin, allow && hasLocationPermission(), false);
     }
 
     private void checkWidgetReady() {
@@ -312,6 +463,14 @@ public class AiWebViewActivity extends Activity {
                 data
         );
 
+        if (requestCode == REQUEST_LOCATION_SETTINGS) {
+            GeolocationPermissions.Callback callback = resolvingLocationCallback;
+            resolvingLocationCallback = null;
+            if (resultCode == RESULT_OK) checkShoppingLocationSettings(callback, false);
+            else finishLocationRequest(callback, false);
+            return;
+        }
+
         if (requestCode == FILE_CHOOSER_REQUEST) {
 
             if (filePathCallback == null) {
@@ -320,18 +479,22 @@ public class AiWebViewActivity extends Activity {
 
             Uri[] results = null;
 
-            if (resultCode == RESULT_OK
-                    && data != null
-                    && data.getData() != null) {
-
-                results = new Uri[]{
-                        data.getData()
-                };
+            if (resultCode == RESULT_OK) {
+                if (data != null && data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    results = new Uri[count];
+                    for (int i = 0; i < count; i++) results[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data != null && data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                } else if (cameraPhotoUri != null) {
+                    results = new Uri[]{cameraPhotoUri};
+                }
             }
 
             filePathCallback.onReceiveValue(results);
 
             filePathCallback = null;
+            cameraPhotoUri = null;
         }
     }
 
@@ -350,19 +513,32 @@ public class AiWebViewActivity extends Activity {
         if (requestCode == REQUEST_AI_PERMISSIONS && pendingMediaPermission != null) {
             grantMediaPermissions(pendingMediaPermission);
             pendingMediaPermission = null;
-        } else if (requestCode == REQUEST_LOCATION_PERMISSION && pendingLocationCallback != null) {
-            pendingLocationCallback.invoke(pendingLocationOrigin, hasLocationPermission(), false);
-            pendingLocationCallback = null;
-            pendingLocationOrigin = null;
+        } else if (requestCode == REQUEST_CAMERA_FOR_FILE && pendingFileChooserParams != null) {
+            WebChromeClient.FileChooserParams params = pendingFileChooserParams;
+            pendingFileChooserParams = null;
+            launchFileChooser(params);
+        } else if (requestCode == REQUEST_LOCATION_PERMISSION) {
+            locationPermissionRequestInFlight = false;
+            checkShoppingLocationSettings(pendingLocationCallback, true);
         }
     }
 
     private void loadChat() {
+        uiHandler.postDelayed(loadTimeout, 20000);
         com.apitap.app.model.chat.AiChatStorage.whenReady(() -> {
             if (!isFinishing() && !isDestroyed()) {
-                // Guest URL until the backend's single-use aTap token contract is supplied.
-                // Do not substitute the app's login token or restore a consumed URL.
-                webView.loadUrl(AI_URL);
+                // The page's session cookie is shared with home icons and notifications.
+                String requestedOpen = getIntent().getStringExtra(EXTRA_OPEN_URL);
+                Uri requestedUri = requestedOpen == null ? null : Uri.parse(requestedOpen);
+                Uri.Builder address;
+                if ("shopping".equals(screen) && requestedUri != null
+                        && isAtapUrl(requestedUri)) {
+                    address = requestedUri.buildUpon();
+                } else {
+                    address = Uri.parse(AI_URL).buildUpon();
+                    if (screen != null) address.appendQueryParameter("screen", screen);
+                }
+                webView.loadUrl(address.build().toString());
             }
         });
     }
@@ -377,6 +553,15 @@ public class AiWebViewActivity extends Activity {
     // This interface is installed only on the navigation-restricted aTap WebView.
     public final class AtapNative {
         @android.webkit.JavascriptInterface
+        public void mic(String json) {
+            try {
+                boolean active = new org.json.JSONObject(json).optBoolean("on", false);
+                runOnUiThread(() -> WakeWordManager.get(AiWebViewActivity.this)
+                        .setWebMic(active));
+            } catch (org.json.JSONException ignored) { }
+        }
+
+        @android.webkit.JavascriptInterface
         public void close(String json) {
             runOnUiThread(() -> finish());
         }
@@ -385,12 +570,21 @@ public class AiWebViewActivity extends Activity {
         public void openUrl(String json) {
             try {
                 Uri uri = Uri.parse(new org.json.JSONObject(json).optString("url", ""));
-                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                        || uri.getUserInfo() != null) return;
+                final String action;
+                if ("tel".equalsIgnoreCase(uri.getScheme())) {
+                    if (uri.getSchemeSpecificPart() == null
+                            || uri.getSchemeSpecificPart().isEmpty()) return;
+                    action = Intent.ACTION_DIAL;
+                } else if ("https".equalsIgnoreCase(uri.getScheme())
+                        && uri.getHost() != null && uri.getUserInfo() == null) {
+                    action = Intent.ACTION_VIEW;
+                } else {
+                    return;
+                }
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                        startActivity(new Intent(action, uri));
                     } catch (android.content.ActivityNotFoundException ignored) {
                         // No external app is installed to handle this link.
                     }
@@ -452,12 +646,19 @@ public class AiWebViewActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        CookieManager.getInstance().flush();
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        WakeWordManager.get(this).setWebMic(false);
+        CookieManager.getInstance().flush();
         uiHandler.removeCallbacksAndMessages(null);
         if (pendingMediaPermission != null) pendingMediaPermission.deny();
-        if (pendingLocationCallback != null) {
-            pendingLocationCallback.invoke(pendingLocationOrigin, false, false);
-        }
+        finishLocationRequest(pendingLocationCallback, false);
+        resolvingLocationCallback = null;
 
         if (webView != null) {
 

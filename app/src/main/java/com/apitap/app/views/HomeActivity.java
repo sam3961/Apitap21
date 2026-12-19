@@ -63,6 +63,7 @@ import com.apitap.app.model.GPSService;
 import com.apitap.app.model.GlobalData;
 import com.apitap.app.model.MyFirebaseMessagingService;
 import com.apitap.app.model.Operations;
+import com.apitap.app.model.ShoppingHomeConfig;
 import com.apitap.app.model.Utils;
 import com.apitap.app.model.bean.SelectedParentModel;
 import com.apitap.app.model.bean.itemStoreFront.ItemStoreFrontResponse;
@@ -264,6 +265,18 @@ public class HomeActivity extends BaseActivity implements FragmentDrawer.Fragmen
     @RequiresApi(api = Build.VERSION_CODES.M)
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Snapshot the cached mode before fetching. Remote changes apply on the next launch.
+        boolean shoppingHome = ShoppingHomeConfig.isShoppingThisLaunch(this);
+        String shoppingFunctions = ShoppingHomeConfig.functions(this);
+        ShoppingHomeConfig.fetchForNextLaunch(this);
+        if (shoppingHome) {
+            super.onCreate(null);
+            startActivity(new Intent(this, ShoppingHomeActivity.class)
+                    .putExtra(ShoppingHomeActivity.EXTRA_MODE_LOCKED, true)
+                    .putExtra(ShoppingHomeActivity.EXTRA_FUNCTIONS, shoppingFunctions));
+            finish();
+            return;
+        }
         // Restore the merchant before FragmentManager recreates child fragments.
         if (savedInstanceState != null) {
             for (String key : STORE_STATE_KEYS) {

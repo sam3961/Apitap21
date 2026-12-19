@@ -20,9 +20,10 @@ public class ATPreferences {
     }
 
     public static void putString(Context context,String key,String value){
-        if (Constants.KEY_USERID.equals(key)
-                && !java.util.Objects.equals(readString(context, key), value)) {
-            AiChatStorage.clearForAccountChange();
+        if (Constants.KEY_USERID.equals(key)) {
+            String oldUserId = readString(context, key);
+            if (oldUserId != null && !oldUserId.isEmpty()
+                    && !oldUserId.equals(value)) AiChatStorage.clearForAccountChange();
         }
         getPreference(context).edit().putString(key,value).apply();
     }
@@ -44,11 +45,13 @@ public class ATPreferences {
         return getPreference(context).getBoolean(key,false);
     }
     public static void clearPref(Context context,String key){
-        if (Constants.KEY_USERID.equals(key)) AiChatStorage.clearForAccountChange();
+        if (Constants.KEY_USERID.equals(key) && !readString(context, key).isEmpty())
+            AiChatStorage.clearForAccountChange();
         getPreference(context).edit().remove(key).apply();
     }
     public static void clearAllPref(Context context){
-        AiChatStorage.clearForAccountChange();
+        if (!readString(context, Constants.KEY_USERID).isEmpty())
+            AiChatStorage.clearForAccountChange();
         getPreference(context).edit().clear().commit();
     }
 }

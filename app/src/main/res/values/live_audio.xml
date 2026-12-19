@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="live_audio_text">#232329</color>
+    <color name="live_audio_secondary">#88818D</color>
+    <color name="live_audio_icon">#77717D</color>
+    <color name="live_audio_selected_text">#86009E</color>
+    <string name="live_audio_directory">Channel Directory</string>
+    <string name="live_audio_title">Listen Live</string>
+    <string name="live_audio_available">Available channels</string>
+    <string name="live_audio_choose">Choose the TV you’re watching. Tap to listen.</string>
+    <string name="live_audio_hint">Use your headphones to hear your TV.\nTap another TV to switch its audio.</string>
+    <string name="live_audio_tap">Tap to listen</string>
+    <string name="live_audio_selected">Selected</string>
+    <string name="live_audio_play">Play %1$s</string>
+    <string name="live_audio_pause_channel">Pause %1$s</string>
+    <string name="live_audio_refresh">Refresh</string>
+    <string name="live_audio_pause">Pause</string>
+    <string name="live_audio_resume">Resume</string>
+    <string name="live_audio_replay">Replay</string>
+    <string name="live_audio_stop">Stop</string>
+    <string name="live_audio_stopped">Stopped. Choose a TV to listen again.</string>
+    <plurals name="live_audio_channel_count">
+        <item quantity="one">%d channel to choose from</item>
+        <item quantity="other">%d channels to choose from</item>
+    </plurals>
+</resources>

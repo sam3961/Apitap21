@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.core.content.ContextCompat;
 import com.apitap.app.views.fragments.checkinTv.adapter.AdapterStreamDirectory;
 import com.apitap.app.R;
 import com.apitap.app.model.Constants;
@@ -30,8 +31,12 @@ public class FragmentListenLive extends BaseFragment {
     private SimpleExoPlayer player;
     private EmbeddedStreamPlayer embeddedPlayer;
     private boolean embeddedPlaybackRequested;
+    private boolean embeddedPlaying;
     private FrameLayout webContainer;
     private TextView status;
+    private TextView channelCount;
+    private View availabilityDot;
+    private View playbackDot;
     private ProgressBar loading;
     private RecyclerView list;
     private AdapterStreamDirectory streamAdapter;
@@ -44,6 +49,7 @@ public class FragmentListenLive extends BaseFragment {
     protected LiveStreamRepository createRepository() {
         return LiveStreamRepository.production(requireContext());
     }
+    protected int directoryTitle() { return R.string.live_audio_title; }
     @Override public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle state) {
         return inflater.inflate(R.layout.fragment_stream_directory, container, false);
     }
@@ -51,9 +57,15 @@ public class FragmentListenLive extends BaseFragment {
         super.onViewCreated(view, state);
         repository = createRepository();
         status = view.findViewById(R.id.liveStatus);
+        channelCount = view.findViewById(R.id.liveChannelCount);
+        availabilityDot = view.findViewById(R.id.liveAvailabilityDot);
+        playbackDot = view.findViewById(R.id.livePlaybackDot);
         loading = view.findViewById(R.id.liveLoading);
         list = view.findViewById(R.id.rvStreamDirectory);
-        ((TextView) view.findViewById(R.id.textViewDirectoryTitle)).setText("Listen Live");
+        ((TextView) view.findViewById(R.id.textViewDirectoryTitle)).setText(directoryTitle());
+        TextView venue = view.findViewById(R.id.liveVenueName);
+        String storeName = ATPreferences.readString(requireContext(), Constants.STORE_NAME);
+        if (LiveStream.valid(storeName)) venue.setText(storeName);
         view.findViewById(R.id.liveStatusPanel).setVisibility(View.VISIBLE);
         view.findViewById(R.id.liveControls).setVisibility(View.VISIBLE);
         streamAdapter = AdapterStreamDirectory.forLiveStreams(requireContext(), position -> {
@@ -66,7 +78,9 @@ public class FragmentListenLive extends BaseFragment {
         webContainer = view.findViewById(R.id.liveWebContainer);
         view.findViewById(R.id.imageViewBack).setOnClickListener(v -> getParentFragmentManager().popBackStack());
         view.findViewById(R.id.liveRefresh).setOnClickListener(v -> refresh());
-        view.findViewById(R.id.liveStop).setOnClickListener(v -> { release(); render(); status.setText("Stopped"); });
+        view.findViewById(R.id.liveStop).setOnClickListener(v -> {
+            release(); render(); status.setText(R.string.live_audio_stopped);
+        });
         pause.setOnClickListener(v -> togglePlayback());
     }
     @Override public void onResume() { super.onResume(); active = true; refresh(); }
@@ -83,7 +97,9 @@ public class FragmentListenLive extends BaseFragment {
                 if (result != null) for (LiveStream stream : result) {
                     if (stream != null && stream.isValid()) streams.add(stream);
                 }
-                render(); status.setText(streams.isEmpty() ? "No live streams available" : "Tap a stream to listen");
+                render();
+                if (streams.isEmpty()) status.setText("No live streams available");
+                else status.setText(R.string.live_audio_choose);
             }
             public void error(String message) {
                 if (!active || request != generation) return;
@@ -92,16 +108,33 @@ public class FragmentListenLive extends BaseFragment {
         });
     }
     private void render() {
+        boolean hasSelection = player != null || embeddedPlayer != null;
         streamAdapter.submitLiveStreams(streams, selected, embeddedPlayer != null
                 ? embeddedPlaybackRequested : player != null && player.getPlayWhenReady()
                 && player.getPlaybackState() != Player.STATE_ENDED);
-        pause.setEnabled(player != null || embeddedPlayer != null);
-        pause.setText(embeddedPlayer != null ? (embeddedPlaybackRequested ? "Pause" : "Resume")
+        pause.setVisibility(hasSelection ? View.VISIBLE : View.GONE);
+        pause.setEnabled(hasSelection);
+        pause.setText(embeddedPlayer != null ? (embeddedPlaybackRequested
+                ? R.string.live_audio_pause : R.string.live_audio_resume)
                 : player != null && player.getPlaybackState() == Player.STATE_ENDED
-                ? "Replay" : player != null && player.getPlayWhenReady() ? "Pause" : "Resume");
+                ? R.string.live_audio_replay : player != null && player.getPlayWhenReady()
+                ? R.string.live_audio_pause : R.string.live_audio_resume);
+        channelCount.setVisibility(streams.isEmpty() ? View.GONE : View.VISIBLE);
+        channelCount.setText(getResources().getQuantityString(R.plurals.live_audio_channel_count,
+                streams.size(), streams.size()));
+        availabilityDot.setVisibility(streams.isEmpty() ? View.GONE : View.VISIBLE);
+        updateStatusAppearance();
+    }
+    private void updateStatusAppearance() {
+        boolean listening = embeddedPlayer != null ? embeddedPlaying
+                : player != null && player.isPlaying();
+        playbackDot.setVisibility(listening ? View.VISIBLE : View.GONE);
+        status.setTextColor(ContextCompat.getColor(requireContext(), selected == null
+                ? R.color.live_audio_secondary : R.color.live_audio_selected_text));
     }
     private void togglePlayback() {
         if (embeddedPlayer != null) {
+            embeddedPlaying = false;
             embeddedPlaybackRequested = !embeddedPlaybackRequested;
             if (embeddedPlaybackRequested) embeddedPlayer.resume();
             else embeddedPlayer.pause();
@@ -134,9 +167,10 @@ public class FragmentListenLive extends BaseFragment {
                 embeddedPlayer = new EmbeddedStreamPlayer(webContainer, source, (state, detail) -> {
                     if (!active || selected != stream || status == null) return;
                     if (BuildConfig.DEBUG) Log.d("ListenLivePlayer", "Embedded " + state + ": " + detail);
+                    embeddedPlaying = "playing".equals(state);
                     embeddedPlaybackRequested = "playing".equals(state);
                     render();
-                    status.setText("playing".equals(state) ? "Playing: " + stream.name
+                    status.setText("playing".equals(state) ? "Listening: " + stream.name
                             : "paused".equals(state) ? "Paused: " + stream.name
                             : "ended".equals(state) ? "Stream ended" : detail);
                 });
@@ -182,7 +216,7 @@ public class FragmentListenLive extends BaseFragment {
                 if (active) { logPlaybackState(); render(); updatePlaybackStatus(); }
             }
             @Override public void onIsPlayingChanged(boolean isPlaying) {
-                if (active) { logPlaybackState(); updatePlaybackStatus(); }
+                if (active) { logPlaybackState(); render(); updatePlaybackStatus(); }
             }
             @Override public void onPlayerError(ExoPlaybackException error) {
                 if (BuildConfig.DEBUG) Log.e("ListenLivePlayer", "Playback failed", error);
@@ -214,9 +248,11 @@ public class FragmentListenLive extends BaseFragment {
         else if (player.getPlaybackState() == Player.STATE_ENDED) status.setText("Stream ended");
         else status.setText((player.isPlaying() ? "Listening: " : player.getPlayWhenReady()
                 ? "Waiting for audio: " : "Paused: ") + selected.name);
+        updateStatusAppearance();
     }
     private void release() {
         embeddedPlaybackRequested = false;
+        embeddedPlaying = false;
         if (embeddedPlayer != null) {
             embeddedPlayer.destroy();
             embeddedPlayer = null;
@@ -232,6 +268,7 @@ public class FragmentListenLive extends BaseFragment {
         repository.cancel(); release(); streams.clear();
         list.setAdapter(null);
         streamAdapter = null; webContainer = null; list = null; status = null; loading = null; pause = null; repository = null;
+        channelCount = null; availabilityDot = null; playbackDot = null;
         super.onDestroyView();
     }
 }

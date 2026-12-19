@@ -12,6 +12,7 @@ import com.apitap.app.model.Constants;
 import com.apitap.app.model.ProgressDialogLoading;
 
 import com.apitap.app.model.preferences.ATPreferences;
+import com.apitap.app.views.WakeWordManager;
 
 import com.google.android.exoplayer2.upstream.DataSource;
 import com.google.android.exoplayer2.upstream.DefaultDataSourceFactory;
@@ -61,6 +62,7 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        WakeWordManager.get(this);
         createNotificationChannel();
         FirebaseApp.initializeApp(this);
         instance = this;

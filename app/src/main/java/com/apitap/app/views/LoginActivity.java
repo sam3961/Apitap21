@@ -43,6 +43,12 @@ public class LoginActivity extends BaseActivity implements View.OnClickListener 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (com.apitap.app.model.ShoppingHomeConfig.isShoppingThisLaunch(this)) {
+            startActivity(new Intent(this, AiWebViewActivity.class)
+                    .putExtra(AiWebViewActivity.EXTRA_SCREEN, "shopping_account"));
+            finish();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.colorWhite));
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);

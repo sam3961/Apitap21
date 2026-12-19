@@ -22,6 +22,7 @@ import com.apitap.app.model.Client;
 import com.apitap.app.model.Constants;
 import com.apitap.app.model.preferences.ATPreferences;
 import com.apitap.app.views.HomeActivity;
+import com.apitap.app.views.AiWebViewActivity;
 
 public class FragmentSettings extends BaseFragment implements View.OnClickListener {
 
@@ -42,6 +43,9 @@ public class FragmentSettings extends BaseFragment implements View.OnClickListen
         super.onViewCreated(view, savedInstanceState);
         mContext = getActivity();
         backll = (LinearLayout) view.findViewById(R.id.back_ll);
+        view.findViewById(R.id.report_ai_answer).setOnClickListener(v ->
+                startActivity(new Intent(requireContext(), AiWebViewActivity.class)
+                        .putExtra(AiWebViewActivity.EXTRA_SCREEN, "help")));
 
 
         backll.setOnClickListener(this);

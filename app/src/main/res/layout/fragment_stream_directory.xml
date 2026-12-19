@@ -40,25 +40,90 @@
         android:background="@color/gray"/>
 
     <LinearLayout
+        android:id="@+id/liveVenuePanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:padding="8dp"
+            android:background="@drawable/live_audio_venue_background"
+            android:importantForAccessibility="no"
+            app:srcCompat="@drawable/ic_live_audio_venue" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="8dp"
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/liveVenueName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/rubik_medium"
+                android:text="@string/live_audio_available"
+                android:textColor="@color/live_audio_text"
+                android:textSize="16sp" />
+            <TextView
+                android:id="@+id/liveChannelCount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/rubik_regular"
+                android:textColor="@color/live_audio_secondary"
+                android:textSize="12sp"
+                android:visibility="gone"
+                tools:text="4 channels to choose from"
+                tools:visibility="visible" />
+        </LinearLayout>
+        <View
+            android:id="@+id/liveAvailabilityDot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:background="@drawable/live_audio_status_dot"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/liveStatusPanel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:minHeight="48dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
         <ProgressBar
             android:id="@+id/liveLoading"
-            android:layout_width="@dimen/_24sdp"
-            android:layout_height="@dimen/_24sdp"
-            android:layout_gravity="center_horizontal"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginEnd="8dp"
+            android:visibility="gone"
             android:indeterminateTint="@color/colorPurple" />
+        <View
+            android:id="@+id/livePlaybackDot"
+            android:layout_width="7dp"
+            android:layout_height="7dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/live_audio_status_dot"
+            android:backgroundTint="@color/colorPurple"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
         <TextView
             android:id="@+id/liveStatus"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:padding="@dimen/_8sdp"
+            android:layout_weight="1"
             android:fontFamily="@font/rubik_regular"
-            android:textColor="@color/colorBlack"
-            android:textSize="@dimen/_11ssp"
+            android:text="@string/live_audio_choose"
+            android:textColor="@color/live_audio_secondary"
+            android:textSize="12sp"
             android:accessibilityLiveRegion="polite" />
     </LinearLayout>
     <FrameLayout
@@ -72,15 +137,45 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="4dp"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         tools:listitem="@layout/adapter_stream_directory" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="10dp"
+            android:importantForAccessibility="no"
+            app:tint="@color/live_audio_secondary"
+            app:srcCompat="@drawable/ic_baseline_headset_24" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/rubik_regular"
+            android:text="@string/live_audio_hint"
+            android:textColor="@color/live_audio_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#EEEBF0" />
 
     <LinearLayout
         android:id="@+id/liveControls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="@dimen/_8sdp"
+        android:padding="12dp"
         android:orientation="horizontal"
         android:visibility="gone">
         <Button
@@ -90,9 +185,11 @@
             android:layout_height="48dp"
             android:layout_weight="1"
             android:layout_marginHorizontal="@dimen/_4sdp"
-            android:background="@drawable/rounded_bg_purple"
+            android:background="@drawable/live_audio_button_purple"
+            android:backgroundTint="@null"
+            app:backgroundTint="@null"
             android:fontFamily="@font/rubik_medium"
-            android:text="Refresh"
+            android:text="@string/live_audio_refresh"
             android:textAllCaps="false"
             android:textColor="@color/colorWhite"
             android:textSize="@dimen/_11ssp" />
@@ -103,9 +200,11 @@
             android:layout_height="48dp"
             android:layout_weight="1"
             android:layout_marginHorizontal="@dimen/_4sdp"
-            android:background="@drawable/rounded_bg_purple"
+            android:background="@drawable/live_audio_button_purple"
+            android:backgroundTint="@null"
+            app:backgroundTint="@null"
             android:fontFamily="@font/rubik_medium"
-            android:text="Resume"
+            android:text="@string/live_audio_resume"
             android:visibility="gone"
             android:textAllCaps="false"
             android:textColor="@color/colorWhite"
@@ -117,9 +216,11 @@
             android:layout_height="48dp"
             android:layout_weight="1"
             android:layout_marginHorizontal="@dimen/_4sdp"
-            android:background="@drawable/rounded_bg_orange"
+            android:background="@drawable/live_audio_button_orange"
+            android:backgroundTint="@null"
+            app:backgroundTint="@null"
             android:fontFamily="@font/rubik_medium"
-            android:text="Stop"
+            android:text="@string/live_audio_stop"
             android:textAllCaps="false"
             android:textColor="@color/colorWhite"
             android:textSize="@dimen/_11ssp" />
